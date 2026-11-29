@@ -383,6 +383,45 @@ Token、Origin 校验和 PAT 契约见[用户鉴权与登录会话](./docs/authe
 - `REDIS_CONN_STRING`：Redis 缓存（推荐）
 - `MEMORY_CACHE_ENABLED`：内存缓存
 
+<a id="development"></a>
+
+## 开发与扩展
+
+后端使用 Go 和 Gin；控制台使用 React 19、TypeScript、Rsbuild、TanStack 与 Tailwind CSS 4。前端依赖和脚本使用 Bun；Go 语言基线见 [go.mod](./go.mod)，容器构建工具链见 [Dockerfile](./Dockerfile)。
+
+后端会嵌入 `web/dist`，首次启动前先构建前端：
+
+```bash
+# 仓库根目录
+cd web
+bun install --frozen-lockfile
+bun run build
+cd ..
+go run .
+```
+
+在另一个终端启动前端开发服务器：
+
+```bash
+cd web
+bun run dev -- --port 5173
+```
+
+访问 [http://localhost:5173](http://localhost:5173)，开发服务器会将 API 请求代理到 3000 端口的后端。需要容器化开发后端时，参阅 [docker-compose.dev.yml](./docker-compose.dev.yml) 和 [makefile](./makefile) 中的 `make dev`。
+
+| 目录 | 职责 |
+| --- | --- |
+| `router/`、`middleware/`、`controller/` | HTTP 路由、访问校验与 API 处理 |
+| `relay/` | 上游适配与请求调度 |
+| `service/`、`model/` | 业务逻辑与持久化 |
+| [relaykit/](./relaykit/README.md) | 可独立构建的协议 DTO 与转换 Go 模块 |
+| [pluginkit/](./pluginkit/README.md) | 可独立构建的插件接口与运行时 Go 模块 |
+| [plugins/tasks/](./plugins/tasks/) | JavaScript 任务插件；编写方式与宿主边界见 [Task Plugin API v1](./pluginkit/v1.md) |
+| `web/` | Web 控制台，参阅[前端开发约定](./web/AGENTS.md) |
+| [electron/](./electron/README.md) | 桌面封装与打包 |
+
+贡献前请阅读 [AGENTS.md](./AGENTS.md)。Go 模块使用 `make test`；前端在 `web/` 下运行 `bun check -b`、`bun run lint`、`bun run test` 和 `bun run build`。修改 RelayKit、TokenKit 或 PluginKit 时，还须在受影响的模块下执行 `GOWORK=off go build ./...`。
+
 ---
 
 ## 🔗 相关项目

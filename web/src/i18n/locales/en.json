@@ -5313,6 +5313,7 @@
     "OpenAI only": "OpenAI only",
     "OpenAI Organization": "OpenAI Organization",
     "OpenAI Organization ID (optional)": "OpenAI Organization ID (optional)",
+    "OpenAI Responses to Anthropic Messages": "OpenAI Responses to Anthropic Messages",
     "OpenAI Responses to Gemini Generate Content": "OpenAI Responses to Gemini Generate Content",
     "OpenAI Responses to OpenAI Chat": "OpenAI Responses to OpenAI Chat",
     "OpenAI-compatible endpoint, with or without /v1.": "OpenAI-compatible endpoint, with or without /v1.",
@@ -9025,6 +9026,8 @@
     "Zhipu": "Zhipu",
     "Zhipu GLM": "Zhipu GLM",
     "Zhipu V4": "Zhipu V4",
-    "Zoom": "Zoom"
+    "Zoom": "Zoom",
+    "Plugin routes": "Plugin routes",
+    "{{on}} of {{total}} on": "{{on}} of {{total}} on"
   }
 }
