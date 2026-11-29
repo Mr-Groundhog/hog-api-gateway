@@ -1957,6 +1957,7 @@
     "Copy selected models": "复制已选模型",
     "Copy selected models separated by commas (e.g. a,b)": "复制已选模型，使用英文逗号隔开（例如 a,b）",
     "Copy source field to target field": "把来源字段复制到目标字段",
+    "Copy successful models ({{count}})": "复制测试成功的模型（{{count}}）",
     "Copy the full address from that page's address bar and paste it below.": "从该页面的地址栏复制完整地址，粘贴到下方。",
     "Copy the key and paste it here": "复制密钥并粘贴到这里",
     "Copy this prompt and send it to an LLM (e.g. ChatGPT / Claude) to help design your billing expression.": "复制以下提示词发送给 LLM（如 ChatGPT / Claude），让它帮你设计计费表达式",

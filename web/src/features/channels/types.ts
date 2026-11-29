@@ -237,6 +237,10 @@ export interface ChannelTestResponse {
   message?: string
   error_code?: string
   time?: number
+  response_model?: {
+    returned_model: string
+    mismatch: boolean
+  }
   data?: {
     response_time?: number
     error?: string

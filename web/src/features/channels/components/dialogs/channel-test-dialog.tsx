@@ -17,14 +17,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQueryClient } from '@tanstack/react-query'
-import type {
-  ColumnDef,
-  RowSelectionState,
-  Table as TanStackTable,
-} from '@tanstack/react-table'
+import type { ColumnDef } from '@tanstack/react-table'
 import {
+  AlertTriangle,
   Check,
-  CheckCircle2,
   Copy,
   Gauge,
   Info,
@@ -44,10 +40,11 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { CopyButton } from '@/components/copy-button'
 import {
-  DataTableBulkActions as BulkActionsToolbar,
   DataTablePagination,
   DataTableView,
+  TruncatedCell,
   useDataTable,
 } from '@/components/data-table'
 import { Dialog } from '@/components/dialog'
@@ -59,7 +56,6 @@ import {
 } from '@/components/drawer-layout'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -82,6 +78,7 @@ import { Switch } from '@/components/ui/switch'
 import {
   Tooltip,
   TooltipContent,
+  TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
@@ -100,6 +97,7 @@ import {
 } from '../../lib'
 import type {
   Channel,
+  ChannelTestResponse,
   GetChannelsResponse,
   SearchChannelsResponse,
 } from '../../types'
@@ -127,6 +125,7 @@ type TestResult = {
   completedAt?: number
   error?: string
   errorCode?: string
+  responseModel?: ChannelTestResponse['response_model']
 }
 
 type BatchProgress = {
@@ -318,23 +317,6 @@ function getFailureStatusDisplay({
   }
 }
 
-function getTestTableColumnClass(columnId: string) {
-  switch (columnId) {
-    case 'select':
-      return 'w-10 min-w-10'
-    case 'model':
-      return 'w-auto min-w-48 whitespace-nowrap'
-    case 'status':
-      return 'w-28 min-w-28 whitespace-nowrap'
-    case 'result':
-      return 'w-80 min-w-80 max-w-80 whitespace-normal'
-    case 'actions':
-      return 'bg-popover w-px whitespace-nowrap'
-    default:
-      return undefined
-  }
-}
-
 export function ChannelTestDialog({
   open,
   onOpenChange,
@@ -371,7 +353,6 @@ function ChannelTestDialogContent({
   const [isStreamTest, setIsStreamTest] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [testResults, setTestResults] = useState<Record<string, TestResult>>({})
-  const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
   const [testingModels, setTestingModels] = useState<Set<string>>(
     () => new Set()
   )
@@ -450,7 +431,6 @@ function ChannelTestDialogContent({
     setIsStreamTest(false)
     setSearchTerm('')
     setTestResults({})
-    setRowSelection({})
     setTestingModels(() => new Set())
     setIsBatchTesting(false)
     setIsBatchStopRequested(false)
@@ -501,11 +481,6 @@ function ChannelTestDialogContent({
     [baseModels, removedModels]
   )
 
-  const successModels = useMemo(
-    () => models.filter((model) => testResults[model]?.status === 'success'),
-    [models, testResults]
-  )
-
   const failedModels = useMemo(
     () => models.filter((model) => testResults[model]?.status === 'error'),
     [models, testResults]
@@ -516,6 +491,14 @@ function ChannelTestDialogContent({
     const keyword = searchTerm.toLowerCase()
     return models.filter((model) => model.toLowerCase().includes(keyword))
   }, [models, searchTerm])
+
+  const successModels = useMemo(
+    () =>
+      filteredModels.filter(
+        (model) => testResults[model]?.status === 'success'
+      ),
+    [filteredModels, testResults]
+  )
 
   const tableData = useMemo<ModelRow[]>(
     () => filteredModels.map((model) => ({ model })),
@@ -612,7 +595,7 @@ function ChannelTestDialogContent({
             stream: effectiveStreamTest || undefined,
             silent,
           },
-          (success, responseTime, error, errorCode) => {
+          (success, responseTime, error, errorCode, responseModel) => {
             const completedAt = Date.now()
             finalResult = {
               status: success ? 'success' : 'error',
@@ -620,6 +603,7 @@ function ChannelTestDialogContent({
               completedAt,
               error,
               errorCode,
+              responseModel,
             }
             updateTestResult(model, finalResult)
           }
@@ -789,7 +773,6 @@ function ChannelTestDialogContent({
         setIsBatchTesting(false)
         setIsBatchStopRequested(false)
         setBatchProgress(null)
-        setRowSelection({})
         refreshChannelLists(resultPatch)
       }
     },
@@ -801,16 +784,6 @@ function ChannelTestDialogContent({
       updateTestResult,
     ]
   )
-
-  const handleSelectSuccessfulModels = useCallback(() => {
-    setRowSelection(() => {
-      const next: RowSelectionState = {}
-      for (const model of successModels) {
-        next[model] = true
-      }
-      return next
-    })
-  }, [successModels])
 
   const handleDeleteFailedModels = useCallback(async () => {
     const failed = models.filter(
@@ -836,11 +809,6 @@ function ChannelTestDialogContent({
           return next
         })
         setTestResults((prev) => {
-          const next = { ...prev }
-          for (const model of failed) delete next[model]
-          return next
-        })
-        setRowSelection((prev) => {
           const next = { ...prev }
           for (const model of failed) delete next[model]
           return next
@@ -879,89 +847,16 @@ function ChannelTestDialogContent({
   const testAllButtonLabel = isFilteringModels
     ? t('Test {{count}} matching models', { count: filteredModels.length })
     : t('Test all {{count}} models', { count: filteredModels.length })
+  const copySuccessfulLabel = t('Copy successful models ({{count}})', {
+    count: successModels.length,
+  })
 
   const columns = useMemo<ColumnDef<ModelRow>[]>(
     () => [
       {
-        id: 'select',
-        header: ({ table }) => (
-          <Checkbox
-            checked={table.getIsAllRowsSelected()}
-            indeterminate={
-              table.getIsSomeRowsSelected() && !table.getIsAllRowsSelected()
-            }
-            onCheckedChange={(value) => table.toggleAllRowsSelected(!!value)}
-            aria-label={t('Select all models')}
-          />
-        ),
-        cell: ({ row }) => (
-          <Checkbox
-            checked={row.getIsSelected()}
-            onCheckedChange={(value) => row.toggleSelected(!!value)}
-            aria-label={t('Select model {{model}}', {
-              model: row.original.model,
-            })}
-          />
-        ),
-        enableSorting: false,
-        enableHiding: false,
-        size: 40,
-      },
-      {
-        accessorKey: 'model',
-        header: t('Model'),
-        cell: ({ row }) => {
-          const model = row.original.model
-          const isDefault = defaultTestModel === model
-
-          return (
-            <div className='flex w-max items-center gap-2 whitespace-nowrap'>
-              <span className='font-medium whitespace-nowrap' title={model}>
-                {model}
-              </span>
-              {isDefault && (
-                <StatusBadge
-                  label={t('Default')}
-                  variant='info'
-                  size='sm'
-                  copyable={false}
-                />
-              )}
-            </div>
-          )
-        },
-      },
-      {
-        id: 'status',
-        header: t('Status'),
-        cell: ({ row }) => {
-          const model = row.original.model
-          const result = testResults[model]
-          return <TestStatusCell result={result} />
-        },
-        enableSorting: false,
-        size: 112,
-      },
-      {
-        id: 'result',
-        header: t('Result'),
-        cell: ({ row }) => {
-          const model = row.original.model
-          const result = testResults[model]
-          return (
-            <TestResultCell
-              result={result}
-              model={model}
-              onOpenDetails={setFailureDetails}
-            />
-          )
-        },
-        enableSorting: false,
-        size: 320,
-      },
-      {
         id: 'actions',
         header: t('Actions'),
+        meta: { pinned: 'left' },
         cell: ({ row }) => {
           const model = row.original.model
           const isTestingModel = testingModels.has(model)
@@ -991,6 +886,94 @@ function ChannelTestDialogContent({
         },
         enableSorting: false,
       },
+      {
+        accessorKey: 'model',
+        header: t('Request Model'),
+        enableSorting: false,
+        cell: ({ row }) => {
+          const model = row.original.model
+          const isDefault = defaultTestModel === model
+
+          return (
+            <div className='flex min-w-0 items-center gap-2'>
+              <TruncatedCell className='flex-1' tabIndex={0}>
+                {model}
+              </TruncatedCell>
+              {isDefault && (
+                <StatusBadge
+                  label={t('Default')}
+                  variant='info'
+                  size='sm'
+                  copyable={false}
+                  className='shrink-0'
+                />
+              )}
+            </div>
+          )
+        },
+      },
+      {
+        id: 'status',
+        header: t('Status'),
+        cell: ({ row }) => {
+          const model = row.original.model
+          const result = testResults[model]
+          return <TestStatusCell result={result} />
+        },
+        enableSorting: false,
+      },
+      {
+        id: 'responseModel',
+        header: t('Response Model'),
+        cell: ({ row }) => {
+          const responseModel = testResults[row.original.model]?.responseModel
+          if (!responseModel?.returned_model) {
+            return <span className='text-muted-foreground'>—</span>
+          }
+
+          const model = responseModel.returned_model
+          const mismatchLabel = responseModel.mismatch
+            ? t('Response model mismatch')
+            : undefined
+
+          return (
+            <TruncatedCell
+              tabIndex={0}
+              tooltipContent={
+                mismatchLabel ? `${mismatchLabel}: ${model}` : model
+              }
+            >
+              {mismatchLabel && (
+                <>
+                  <AlertTriangle
+                    className='text-warning me-1 inline size-3.5'
+                    aria-hidden='true'
+                  />
+                  <span className='sr-only'>{mismatchLabel}: </span>
+                </>
+              )}
+              {model}
+            </TruncatedCell>
+          )
+        },
+        enableSorting: false,
+      },
+      {
+        id: 'result',
+        header: t('Result'),
+        cell: ({ row }) => {
+          const model = row.original.model
+          const result = testResults[model]
+          return (
+            <TestResultCell
+              result={result}
+              model={model}
+              onOpenDetails={setFailureDetails}
+            />
+          )
+        },
+        enableSorting: false,
+      },
     ],
     [
       defaultTestModel,
@@ -1005,11 +988,8 @@ function ChannelTestDialogContent({
   const { table } = useDataTable({
     data: tableData,
     columns,
-    rowSelection,
     pagination,
-    enableRowSelection: true,
     getRowId: (row) => row.model,
-    onRowSelectionChange: setRowSelection,
     onPaginationChange: setPagination,
     withFilteredRowModel: false,
     withSortedRowModel: false,
@@ -1101,13 +1081,10 @@ function ChannelTestDialogContent({
             onOpenChange={setShowTestInputs}
           />
 
-          <div className='space-y-3 max-sm:has-[div[role="toolbar"]]:pb-16'>
+          <div className='space-y-3'>
             <div className='flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between'>
               <div className='min-w-0 space-y-2'>
                 <p className='text-sm font-medium'>{t('Channel models')}</p>
-                <p className='text-muted-foreground text-xs'>
-                  {t('Select models to run batch tests.')}
-                </p>
                 <div className='flex flex-wrap items-center gap-2'>
                   {isBatchTesting ? (
                     <Button
@@ -1130,16 +1107,14 @@ function ChannelTestDialogContent({
                         {testAllButtonLabel}
                       </Button>
                       {successModels.length > 0 && (
-                        <Button
+                        <CopyButton
                           variant='outline'
                           size='sm'
-                          onClick={handleSelectSuccessfulModels}
+                          value={successModels.join(',')}
+                          aria-label={copySuccessfulLabel}
                         >
-                          <CheckCircle2 data-icon='inline-start' />
-                          {t('Select successful models ({{count}})', {
-                            count: successModels.length,
-                          })}
-                        </Button>
+                          {copySuccessfulLabel}
+                        </CopyButton>
                       )}
                       {failedModels.length > 0 && (
                         <Button
@@ -1168,46 +1143,36 @@ function ChannelTestDialogContent({
             </div>
 
             <div className='space-y-3'>
-              <DataTableView
-                table={table}
-                containerClassName='rounded-md'
-                containerProps={{
-                  role: 'region',
-                  'aria-label': t('Channel models'),
-                }}
-                tableContainerClassName='max-h-90 overflow-auto **:data-[slot=table-container]:overflow-visible'
-                tableClassName='w-max min-w-full table-auto'
-                pinnedColumns={[
-                  {
-                    columnId: 'actions',
-                    side: 'right',
-                    cellClassName: 'bg-popover',
-                  },
-                ]}
-                colgroup={
-                  <colgroup>
-                    <col className='w-10 min-w-10' />
-                    <col className='w-auto' />
-                    <col className='w-28' />
-                    <col className='w-80' />
-                    <col className='w-px' />
-                  </colgroup>
-                }
-                getColumnClassName={(columnId) =>
-                  getTestTableColumnClass(columnId)
-                }
-                emptyContent={
-                  models.length
-                    ? t('No models matched your search.')
-                    : t('This channel has no configured models.')
-                }
-                emptyCellClassName='text-muted-foreground h-16 text-center text-sm'
-              />
+              <TooltipProvider>
+                <DataTableView
+                  table={table}
+                  containerClassName='rounded-md'
+                  containerProps={{
+                    role: 'region',
+                    'aria-label': t('Channel models'),
+                  }}
+                  tableContainerClassName='max-h-90 overflow-auto **:data-[slot=table-container]:overflow-visible'
+                  tableClassName='min-w-[52rem] table-fixed'
+                  colgroup={
+                    <colgroup>
+                      <col className='w-18' />
+                      <col className='w-48' />
+                      <col className='w-28' />
+                      <col className='w-48' />
+                      <col />
+                    </colgroup>
+                  }
+                  emptyContent={
+                    models.length
+                      ? t('No models matched your search.')
+                      : t('This channel has no configured models.')
+                  }
+                  emptyCellClassName='text-muted-foreground h-16 text-center text-sm'
+                />
+              </TooltipProvider>
 
               <DataTablePagination table={table} />
             </div>
-
-            <TestModelsBulkActions table={table} />
           </div>
         </div>
       </Dialog>
@@ -1441,39 +1406,5 @@ function FailureDetailsSheet({
         )}
       </SheetContent>
     </Sheet>
-  )
-}
-
-function TestModelsBulkActions({ table }: { table: TanStackTable<ModelRow> }) {
-  const { t } = useTranslation()
-  const { copyToClipboard } = useCopyToClipboard()
-  const selectedRows = table.getFilteredSelectedRowModel().rows
-  const selectedModels = selectedRows.map((row) => row.original.model)
-
-  const handleCopySelected = useCallback(() => {
-    if (selectedModels.length === 0) return
-    void copyToClipboard(selectedModels.join(','))
-  }, [copyToClipboard, selectedModels])
-
-  return (
-    <BulkActionsToolbar table={table} entityName='model'>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              size='sm'
-              onClick={handleCopySelected}
-              disabled={selectedModels.length === 0}
-            />
-          }
-        >
-          <Copy data-icon='inline-start' />
-          {t('Copy selected models')}
-        </TooltipTrigger>
-        <TooltipContent>
-          <p>{t('Copy selected models separated by commas (e.g. a,b)')}</p>
-        </TooltipContent>
-      </Tooltip>
-    </BulkActionsToolbar>
   )
 }

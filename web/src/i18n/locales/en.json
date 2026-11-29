@@ -1957,6 +1957,7 @@
     "Copy selected models": "Copy selected models",
     "Copy selected models separated by commas (e.g. a,b)": "Copy selected models separated by commas (e.g. a,b)",
     "Copy source field to target field": "Copy source field to target field",
+    "Copy successful models ({{count}})": "Copy successful models ({{count}})",
     "Copy the full address from that page's address bar and paste it below.": "Copy the full address from that page's address bar and paste it below.",
     "Copy the key and paste it here": "Copy the key and paste it here",
     "Copy this prompt and send it to an LLM (e.g. ChatGPT / Claude) to help design your billing expression.": "Copy this prompt and send it to an LLM (e.g. ChatGPT / Claude) to help design your billing expression.",

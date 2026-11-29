@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -322,6 +324,96 @@ func TestResolveChannelTestUserIDUsesRequestUser(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, 2, userID)
+}
+
+func TestChannelTestReportsObservedResponseModel(t *testing.T) {
+	const requestedModel = "gpt-4o-mini"
+	const chatUsage = `"usage":{"prompt_tokens":2,"completion_tokens":3,"total_tokens":5}`
+	const streamFirst = `{"id":"chat-1","model":"unexpected-model","choices":[{"index":0,"delta":{"content":"hello"}}]}`
+	const streamLast = `{"id":"chat-1","model":"gpt-4o-mini","choices":[],` + chatUsage + `}`
+
+	for _, test := range []struct {
+		name          string
+		body          string
+		stream        bool
+		returnedModel string
+		mismatch      bool
+	}{
+		{name: "matching", body: `{"model":"gpt-4o-mini",` + chatUsage + `}`, returnedModel: requestedModel},
+		{name: "stream keeps mismatch", body: "data: " + streamFirst + "\n\ndata: " + streamLast + "\n\ndata: [DONE]\n\n", stream: true, returnedModel: "unexpected-model", mismatch: true},
+		{name: "no upstream declaration", body: `{` + chatUsage + `}`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			previousDB, previousLogDB := model.DB, model.LOG_DB
+			previousDatabase, previousLogDatabase := common.MainDatabaseType(), common.LogDatabaseType()
+			previousMemoryCache, previousRedis, previousLog := common.MemoryCacheEnabled, common.RedisEnabled, common.LogConsumeEnabled
+			previousTimeout, previousMode := constant.StreamingTimeout, gin.Mode()
+			t.Cleanup(func() {
+				model.DB, model.LOG_DB = previousDB, previousLogDB
+				common.SetDatabaseTypes(previousDatabase, previousLogDatabase)
+				common.MemoryCacheEnabled, common.RedisEnabled, common.LogConsumeEnabled = previousMemoryCache, previousRedis, previousLog
+				constant.StreamingTimeout = previousTimeout
+				gin.SetMode(previousMode)
+			})
+			common.MemoryCacheEnabled, common.LogConsumeEnabled = false, false
+			constant.StreamingTimeout = 30
+			db := setupModelListControllerTestDB(t)
+			sqlDB, err := db.DB()
+			require.NoError(t, err)
+			sqlDB.SetMaxOpenConns(1)
+			service.InitHttpClient()
+
+			upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+				assert.Equal(t, "/v1/chat/completions", request.URL.Path)
+				contentType := "application/json"
+				if test.stream {
+					contentType = "text/event-stream"
+				}
+				writer.Header().Set("Content-Type", contentType)
+				_, _ = writer.Write([]byte(test.body))
+			}))
+			defer upstream.Close()
+			user := model.User{Username: "channel-tester", Group: "default"}
+			user.SetSetting(dto.UserSetting{AcceptUnsetRatioModel: true})
+			require.NoError(t, db.Create(&user).Error)
+			channel := model.Channel{
+				Type: constant.ChannelTypeOpenAI, Key: "test-key", BaseURL: &upstream.URL,
+				Name: "channel under test", Models: requestedModel, Group: "default",
+			}
+			require.NoError(t, db.Create(&channel).Error)
+
+			recorder := httptest.NewRecorder()
+			ctx, _ := gin.CreateTestContext(recorder)
+			channelID := strconv.Itoa(channel.Id)
+			ctx.Params = gin.Params{{Key: "id", Value: channelID}}
+			ctx.Request = httptest.NewRequest(http.MethodGet, "/api/channel/test/"+channelID+"?model="+requestedModel+"&stream="+strconv.FormatBool(test.stream), nil)
+			ctx.Set("id", user.Id)
+			TestChannel(ctx)
+
+			require.Equal(t, http.StatusOK, recorder.Code)
+			var response struct {
+				Success       bool   `json:"success"`
+				Message       string `json:"message"`
+				ResponseModel *struct {
+					ReturnedModel string `json:"returned_model"`
+					Mismatch      bool   `json:"mismatch"`
+				} `json:"response_model"`
+			}
+			require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
+			require.True(t, response.Success, response.Message)
+			require.Eventually(t, func() bool {
+				var stored model.Channel
+				return db.Select("test_time").First(&stored, channel.Id).Error == nil && stored.TestTime > 0
+			}, 5*time.Second, 10*time.Millisecond)
+			if test.returnedModel == "" {
+				assert.Nil(t, response.ResponseModel)
+				return
+			}
+			require.NotNil(t, response.ResponseModel)
+			assert.Equal(t, test.returnedModel, response.ResponseModel.ReturnedModel)
+			assert.Equal(t, test.mismatch, response.ResponseModel.Mismatch)
+		})
+	}
 }
 
 func TestBuildTestRequestUsesCurrentDayQuestionForEmbeddings(t *testing.T) {

@@ -298,7 +298,8 @@ export async function handleTestChannel(
     success: boolean,
     responseTime?: number,
     error?: string,
-    errorCode?: string
+    errorCode?: string,
+    responseModel?: ChannelTestResponse['response_model']
   ) => void
 ): Promise<void> {
   const payload =
@@ -337,7 +338,13 @@ export async function handleTestChannel(
             : undefined
         )
       }
-      onTestComplete?.(true, responseTime)
+      onTestComplete?.(
+        true,
+        responseTime,
+        undefined,
+        undefined,
+        response.response_model
+      )
     } else {
       // 提示只展示可读文案：端口/渠道错误码属于技术标识，不呈现给使用者。
       const errorMsg = translateServerText(
