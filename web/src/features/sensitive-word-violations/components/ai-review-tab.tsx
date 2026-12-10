@@ -72,6 +72,7 @@ import {
 } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
+import { handleServerError } from '@/lib/handle-server-error'
 
 import {
   deleteAIReviewRecords,
@@ -85,6 +86,11 @@ import {
   type AIReviewSource,
   type AIReviewVerdict,
 } from '../api-ai-review'
+import {
+  AI_REVIEW_STATUS_LABELS,
+  AI_REVIEW_VERDICT_LABELS,
+} from '../lib/ai-review-filters'
+import { AIReviewConditionalDelete } from './ai-review-conditional-delete'
 
 const PAGE_SIZE = 20
 
@@ -93,9 +99,7 @@ function formatTime(timestamp: number) {
 }
 
 function verdictLabel(verdict: AIReviewVerdict): string {
-  if (verdict === 'flagged') return 'Flagged'
-  if (verdict === 'safe') return 'Safe'
-  return 'Review error'
+  return AI_REVIEW_VERDICT_LABELS[verdict] ?? 'Review error'
 }
 
 function verdictVariant(verdict: AIReviewVerdict): 'destructive' | 'secondary' {
@@ -103,10 +107,7 @@ function verdictVariant(verdict: AIReviewVerdict): 'destructive' | 'secondary' {
 }
 
 function adminStatusLabel(adminStatus: AIReviewAdminStatus): string {
-  if (adminStatus === 0) return 'Pending review'
-  if (adminStatus === 1) return 'Confirmed violation'
-  if (adminStatus === 3) return 'No action needed'
-  return 'Dismissed as false positive'
+  return AI_REVIEW_STATUS_LABELS[adminStatus] ?? 'Dismissed as false positive'
 }
 
 function verdictFilterLabel(verdict: AIReviewVerdict | 'all'): string {
@@ -551,15 +552,16 @@ export function AIReviewTab() {
 
   const deleteMutation = useMutation({
     mutationFn: deleteAIReviewRecords,
-    onSuccess: (data) => {
+    onSuccess: (data, input) => {
       setDeleteOpen(false)
       setSelectedIds(new Set())
+      if (input.filters) setPage(1)
       toast.success(
         t('Deleted {{count}} review records', { count: data.deleted })
       )
       void queryClient.invalidateQueries({ queryKey: ['ai-review'] })
     },
-    onError: () => toast.error(t('Delete failed')),
+    onError: (error) => handleServerError(error, t('Delete failed')),
   })
 
   const totalPages = Math.max(
@@ -810,19 +812,25 @@ export function AIReviewTab() {
           </Button>
         </div>
       </div>
-      <div className='bg-muted/20 flex items-center justify-end gap-3 rounded-lg border px-3 py-2'>
+      <div className='bg-muted/20 flex flex-wrap items-center justify-end gap-3 rounded-lg border px-3 py-2'>
         <span className='text-muted-foreground text-sm'>
           {t('Selected {{count}}', { count: selectedIds.size })}
         </span>
         <Button
           type='button'
           variant='destructive'
-          disabled={selectedIds.size === 0}
+          disabled={selectedIds.size === 0 || deleteMutation.isPending}
           onClick={() => setDeleteOpen(true)}
         >
           <Trash2 />
           {t('Delete records')}
         </Button>
+        <AIReviewConditionalDelete
+          isDeleting={deleteMutation.isPending}
+          onDelete={(filters, onSuccess) =>
+            deleteMutation.mutate({ filters }, { onSuccess })
+          }
+        />
       </div>
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogContent>

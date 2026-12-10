@@ -1,6 +1,7 @@
 package service
 
 import (
+	"slices"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -82,11 +83,22 @@ func ProcessChannelError(c *gin.Context, channelError types.ChannelError, err *t
 	RecordRelayErrorLog(c, channelError.ChannelId, err, relayInfo)
 }
 
-// RecordRelayErrorLog writes the error log of a failed relay request when
-// error logs are on. channelId is 0 for a request that reached no channel.
+// RecordRelayErrorLog writes request filter rejections and enabled relay error
+// logs. channelId is 0 for a request that reached no channel.
 func RecordRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo) {
-	if !constant.ErrorLogEnabled || !types.IsRecordErrorLog(err) {
+	if !types.IsRecordErrorLog(err) {
 		return
+	}
+	if !constant.ErrorLogEnabled {
+		if err.GetErrorCode() != types.ErrorCodeRequestRejected || relayInfo == nil {
+			return
+		}
+		if !slices.ContainsFunc(relayInfo.RequestPluginRecord, func(record relaycommon.RequestPluginRecord) bool {
+			return record.Plugin == "request-filter" && (record.Stage == "ingress" || record.Stage == "egress") &&
+				record.Rejected != nil && record.Rejected.Code == "request_filtered"
+		}) {
+			return
+		}
 	}
 	userId := c.GetInt("id")
 	tokenName := c.GetString("token_name")

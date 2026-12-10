@@ -188,3 +188,62 @@ func TestHandleAIReviewRecordConfirmAndDismiss(t *testing.T) {
 	recorder = performAIReviewHandle(t, `{"id":12,"action":"explode"}`)
 	assert.Equal(t, http.StatusBadRequest, recorder.Code)
 }
+
+func TestDeleteAIReviewRecords(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	allIDs := []int{11, 12, 13, 14, 15, 16}
+	tests := []struct {
+		name      string
+		body      string
+		status    int
+		remaining []int
+	}{
+		{"verdict only", `{"filters":{"verdict":"safe"}}`, http.StatusOK, []int{11, 12, 13, 15, 16}},
+		{"pending status only", `{"filters":{"admin_status":0}}`, http.StatusOK, []int{13}},
+		{"date range only", `{"filters":{"start_time":200,"end_time":300}}`, http.StatusOK, []int{11, 16}},
+		{"all conditions and both boundaries", `{"filters":{"verdict":"flagged","admin_status":0,"start_time":200,"end_time":300}}`, http.StatusOK, []int{11, 13, 14, 16}},
+		{"no matches", `{"filters":{"verdict":"error"}}`, http.StatusOK, allIDs},
+		{"selected IDs", `{"ids":[13]}`, http.StatusOK, []int{11, 12, 14, 15, 16}},
+		{"exclusive legacy cutoff", `{"before_time":200}`, http.StatusOK, []int{12, 13, 14, 15, 16}},
+		{"empty filters", `{"filters":{}}`, http.StatusBadRequest, allIDs},
+		{"invalid verdict", `{"filters":{"verdict":"unknown","admin_status":0}}`, http.StatusBadRequest, allIDs},
+		{"invalid status", `{"filters":{"verdict":"flagged","admin_status":4}}`, http.StatusBadRequest, allIDs},
+		{"incomplete range", `{"filters":{"verdict":"flagged","start_time":200}}`, http.StatusBadRequest, allIDs},
+		{"reversed range", `{"filters":{"start_time":300,"end_time":200}}`, http.StatusBadRequest, allIDs},
+		{"mixed selection and filters", `{"ids":[11],"filters":{"admin_status":0}}`, http.StatusBadRequest, allIDs},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			db := setupAIReviewControllerTestDB(t)
+			records := []model.AIReviewRecord{
+				{Id: 11, Verdict: model.AIReviewVerdictFlagged, AdminStatus: model.AIReviewStatusPending, CreatedAt: 199},
+				{Id: 12, Verdict: model.AIReviewVerdictFlagged, AdminStatus: model.AIReviewStatusPending, CreatedAt: 200},
+				{Id: 13, Verdict: model.AIReviewVerdictFlagged, AdminStatus: model.AIReviewStatusDismissed, CreatedAt: 200},
+				{Id: 14, Verdict: model.AIReviewVerdictSafe, AdminStatus: model.AIReviewStatusPending, CreatedAt: 200},
+				{Id: 15, Verdict: model.AIReviewVerdictFlagged, AdminStatus: model.AIReviewStatusPending, CreatedAt: 300},
+				{Id: 16, Verdict: model.AIReviewVerdictFlagged, AdminStatus: model.AIReviewStatusPending, CreatedAt: 301},
+			}
+			require.NoError(t, db.Create(&records).Error)
+
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+			c.Request = httptest.NewRequest(http.MethodPost, "/api/ai-review/delete", strings.NewReader(tc.body))
+			DeleteAIReviewRecords(c)
+
+			assert.Equal(t, tc.status, recorder.Code)
+			var result struct {
+				Success bool `json:"success"`
+				Data    struct {
+					Deleted int `json:"deleted"`
+				} `json:"data"`
+			}
+			require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &result))
+			assert.Equal(t, tc.status == http.StatusOK, result.Success)
+			assert.Equal(t, len(allIDs)-len(tc.remaining), result.Data.Deleted)
+
+			var remaining []int
+			require.NoError(t, db.Model(&model.AIReviewRecord{}).Order("id").Pluck("id", &remaining).Error)
+			assert.Equal(t, tc.remaining, remaining)
+		})
+	}
+}

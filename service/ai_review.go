@@ -30,9 +30,10 @@ import (
 // AI 审核运行时的固定容量：队列与 worker 数量决定最坏内存占用与最低吞吐，
 // 突发流量超出容量时按背压丢弃（丢弃量计入统计）。
 const (
-	aiReviewQueueCapacity   = 256
-	aiReviewWorkerCount     = 4
-	aiReviewMaxScanMessages = 200
+	aiReviewQueueCapacity    = 256
+	aiReviewWorkerCount      = 4
+	aiReviewMaxScanMessages  = 200
+	pendingAIReviewSampleKey = "pending_ai_review_sample"
 	// aiReviewMaxStoredResponseChars 是调用失败时保留的模型原始回复上限：只用于
 	// 管理员复核线索，避免异常输出撑大数据库记录。
 	aiReviewMaxStoredResponseChars = 4000
@@ -104,9 +105,9 @@ func aiReviewWorkerLoop() {
 	}
 }
 
-// MaybeEnqueueSampledAIReview 在请求路径上做抽检决策。除内存操作外不做任何
-// IO：抽中后构建有界摘录入队，未抽中仅付出一次随机数与布尔判断。
-func MaybeEnqueueSampledAIReview(c *gin.Context, info *relaycommon.RelayInfo, group string) {
+// PrepareSampledAIReview captures a sample before the request can be modified by
+// a channel attempt. It queues only after the request's filters have finished.
+func PrepareSampledAIReview(c *gin.Context, info *relaycommon.RelayInfo, group string) {
 	if info == nil || info.Request == nil {
 		return
 	}
@@ -120,7 +121,16 @@ func MaybeEnqueueSampledAIReview(c *gin.Context, info *relaycommon.RelayInfo, gr
 	if !ok {
 		return
 	}
-	enqueueAIReview(buildAIReviewItem(c, info, group, model.AIReviewSourceSampled, "", excerpt))
+	c.Set(pendingAIReviewSampleKey, buildAIReviewItem(c, info, group, model.AIReviewSourceSampled, "", excerpt))
+}
+
+// EnqueuePreparedAIReview submits the pending sample if the request was not sent as a sensitive-word hit.
+func EnqueuePreparedAIReview(c *gin.Context) {
+	item, _ := c.Get(pendingAIReviewSampleKey)
+	if sample, ok := item.(*aiReviewItem); ok {
+		c.Set(pendingAIReviewSampleKey, nil)
+		enqueueAIReview(sample)
+	}
 }
 
 // EnqueueSensitiveHitAIReview 将命中窗口和结构化请求一起送审，用于甄别词库误伤。
@@ -290,6 +300,7 @@ func buildAIReviewRecord(item *aiReviewItem, verdict string, v *aiReviewVerdict)
 
 // clipAIReviewString 按数据库列宽（字符数）截断快照字段，防止超长输入触发列宽错误。
 func clipAIReviewString(s string, maxRunes int) string {
+	s = strings.ToValidUTF8(strings.ReplaceAll(s, "\x00", ""), "�")
 	if len(s) <= maxRunes {
 		return s
 	}

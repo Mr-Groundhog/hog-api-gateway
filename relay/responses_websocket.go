@@ -270,6 +270,7 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			apiErr = RefundFailedRequestBilling(c, info, apiErr)
 		}
 		// The request plugins' report hooks get the response once it settled.
+		service.EnqueuePreparedAIReview(c)
 		requestplugin.Report(c, types.RelayFormatOpenAIResponses, info, ingressRecord, cmp.Or(apiErr, stopErr))
 	}()
 	if modelName == "" {

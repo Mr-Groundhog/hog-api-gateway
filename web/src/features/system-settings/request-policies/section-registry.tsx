@@ -21,20 +21,17 @@ import { AIReviewSection } from './ai-review-section'
 import { ChannelHealthSection } from './channel-health-section'
 import type { RequestPolicySettings } from './defaults'
 import { ProxyPoolSection } from './proxy-pool-section'
-import { RequestChecksSection } from './request-checks-section'
 import { RoutingPolicySection } from './routing-section'
+import { SensitiveWordAutoBanSection } from './sensitive-word-auto-ban-section'
 
 const POLICY_SECTIONS = [
   {
-    id: 'filtering',
-    titleKey: 'Request checks',
+    id: 'sensitive-word-auto-ban',
+    titleKey: 'Auto-ban repeat offenders',
+    navTitleKey: 'Ban measures',
     build: (settings: RequestPolicySettings) => (
-      <RequestChecksSection
+      <SensitiveWordAutoBanSection
         defaultValues={{
-          CheckSensitiveEnabled: settings.CheckSensitiveEnabled,
-          CheckSensitiveOnPromptEnabled: settings.CheckSensitiveOnPromptEnabled,
-          SensitiveWords: settings.SensitiveWords,
-          SensitiveWordExcludedGroups: settings.SensitiveWordExcludedGroups,
           SensitiveWordAutoBanEnabled: settings.SensitiveWordAutoBanEnabled,
           SensitiveWordAutoBanThreshold: settings.SensitiveWordAutoBanThreshold,
         }}

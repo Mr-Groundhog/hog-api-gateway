@@ -133,13 +133,17 @@ func TestKeywordsSearchStopsAtTheLimit(t *testing.T) {
 	}
 	matcher := newKeywordList(strings.Join(words, "\n"), [32]byte{}).matcher(true)
 	text := strings.Join(words, " ") + strings.Repeat(" k00", 1<<18)
-	var found []string
+	var found []KeywordMatch
 	allocs := testing.AllocsPerRun(1, func() { found = matcher.find(text, maxKeywordMatches) })
-	assert.Equal(t, words[:maxKeywordMatches], found)
+	require.Len(t, found, maxKeywordMatches)
+	for i, match := range found {
+		assert.Equal(t, KeywordMatch{Word: words[i], Start: i * 4}, match)
+	}
 	assert.Less(t, allocs, 10_000.0)
 
 	spanning := newKeywordList("abcd", [32]byte{}).matcher(false)
-	assert.Equal(t, []string{"abcd"}, spanning.find(strings.Repeat("x", keywordSearchChunk-2)+"ABCD", maxKeywordMatches))
+	assert.Equal(t, []KeywordMatch{{Word: "abcd", Start: keywordSearchChunk - 2}},
+		spanning.find(strings.Repeat("İ", keywordSearchChunk-2)+"ABCD", maxKeywordMatches))
 }
 
 // A hook that never matches costs no matcher, and a plugin without a

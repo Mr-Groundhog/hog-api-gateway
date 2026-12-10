@@ -9,7 +9,7 @@ import (
 // SensitiveWordHighlightThreshold is the cumulative trigger count that marks a user for administrator review.
 const SensitiveWordHighlightThreshold = 5
 
-// SensitiveWordViolation records a blocked prompt and the sensitive words it matched.
+// SensitiveWordViolation records a request blocked by sensitive word detection or the request filter.
 type SensitiveWordViolation struct {
 	// Id is the database primary key.
 	Id int `json:"id" gorm:"primaryKey;autoIncrement"`
@@ -49,21 +49,6 @@ func CountSensitiveWordViolations(userId int) (int64, error) {
 	return count, err
 }
 
-// IncrementSensitiveWordTriggerCount atomically increments and returns a user's cumulative trigger count.
-func IncrementSensitiveWordTriggerCount(userId int) (int, error) {
-	if userId <= 0 {
-		return 0, nil
-	}
-	err := DB.Model(&User{}).Where("id = ?", userId).
-		UpdateColumn("sensitive_word_trigger_count", gorm.Expr("sensitive_word_trigger_count + ?", 1)).Error
-	if err != nil {
-		return 0, err
-	}
-	var count int
-	err = DB.Model(&User{}).Where("id = ?", userId).Select("sensitive_word_trigger_count").Scan(&count).Error
-	return count, err
-}
-
 // ResetSensitiveWordTriggerCount clears a user's cumulative count and historical review markers.
 func ResetSensitiveWordTriggerCount(userId int) error {
 	return DB.Transaction(func(tx *gorm.DB) error {
@@ -71,7 +56,7 @@ func ResetSensitiveWordTriggerCount(userId int) error {
 			UpdateColumn("sensitive_word_trigger_count", 0).Error; err != nil {
 			return err
 		}
-		return tx.Model(&SensitiveWordViolation{}).Where("user_id = ?", userId).Updates(map[string]interface{}{
+		return tx.Model(&SensitiveWordViolation{}).Where("user_id = ?", userId).Updates(map[string]any{
 			"trigger_count": 0,
 			"highlighted":   false,
 		}).Error
@@ -87,18 +72,32 @@ func ClearSensitiveWordViolationsForUser(userId int) error {
 		return nil
 	}
 	return DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("user_id = ?", userId).Delete(&SensitiveWordViolation{}).Error; err != nil {
+		if err := tx.Model(&User{}).Where("id = ?", userId).
+			UpdateColumn("sensitive_word_trigger_count", 0).Error; err != nil {
 			return err
 		}
-		return tx.Model(&User{}).Where("id = ?", userId).
-			UpdateColumn("sensitive_word_trigger_count", 0).Error
+		return tx.Where("user_id = ?", userId).Delete(&SensitiveWordViolation{}).Error
 	})
 }
 
-// RecordSensitiveWordViolation persists a blocked request and its review metadata.
+// RecordSensitiveWordViolation adds a trigger and saves the resulting count with the record.
 func RecordSensitiveWordViolation(violation *SensitiveWordViolation) error {
 	if violation.CreatedAt == 0 {
 		violation.CreatedAt = time.Now().Unix()
 	}
-	return DB.Create(violation).Error
+	return DB.Transaction(func(tx *gorm.DB) error {
+		violation.TriggerCount = 0
+		if violation.UserId > 0 {
+			user := tx.Model(&User{}).Where("id = ?", violation.UserId)
+			if err := user.UpdateColumn("sensitive_word_trigger_count", gorm.Expr("sensitive_word_trigger_count + ?", 1)).Error; err != nil {
+				return err
+			}
+			if err := tx.Model(&User{}).Where("id = ?", violation.UserId).
+				Select("sensitive_word_trigger_count").Scan(&violation.TriggerCount).Error; err != nil {
+				return err
+			}
+		}
+		violation.Highlighted = violation.TriggerCount >= SensitiveWordHighlightThreshold
+		return tx.Create(violation).Error
+	})
 }

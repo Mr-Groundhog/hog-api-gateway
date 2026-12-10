@@ -2,15 +2,48 @@ package service
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/model"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/setting"
 
+	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
+
+// RecordSensitiveWordHit saves the violation, queues AI review and reports whether the user was auto-banned.
+func RecordSensitiveWordHit(c *gin.Context, info *relaycommon.RelayInfo, violation *model.SensitiveWordViolation) bool {
+	group := violation.GroupName
+	violation.UserId = info.UserId
+	violation.Username = clipAIReviewString(c.GetString("username"), 64)
+	violation.Ip = clipAIReviewString(c.ClientIP(), 64)
+	violation.UserAgent = clipAIReviewString(c.Request.UserAgent(), 512)
+	violation.RequestPath = clipAIReviewString(c.Request.URL.Path, 255)
+	violation.GroupName = clipAIReviewString(group, 64)
+	violation.ModelName = clipAIReviewString(info.OriginModelName, 255)
+	err := model.RecordSensitiveWordViolation(violation)
+	if err != nil {
+		logger.LogError(c, "failed to record sensitive word violation: "+err.Error())
+	}
+
+	// A late filter rejection may already have been selected for sampling.
+	c.Set(pendingAIReviewSampleKey, nil)
+	EnqueueSensitiveHitAIReview(c, info, group, violation.RequestContent, violation.MatchedWords)
+	if err != nil || violation.UserId <= 0 || !setting.ShouldAutoBanForSensitiveWords(violation.TriggerCount) {
+		return false
+	}
+	if err := BanUserForSensitiveWords(violation.UserId); err != nil {
+		logger.LogError(c, "failed to auto ban user for sensitive words: "+err.Error())
+		return false
+	}
+	logger.LogWarn(c, fmt.Sprintf("user auto banned for sensitive words (count=%d)", violation.TriggerCount))
+	return true
+}
 
 // BanUserForSensitiveWords 禁用累计触发敏感词达到阈值的用户，封禁原因写入 prohibited_words，
 // 并同步失效浏览器会话、令牌缓存与鉴权缓存，使后续并发请求在鉴权关卡即被拒绝。

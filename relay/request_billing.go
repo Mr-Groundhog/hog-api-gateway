@@ -52,60 +52,31 @@ func PrepareRequestBilling(c *gin.Context, info *relaycommon.RelayInfo) *types.N
 		contains, words := service.CheckSensitiveText(meta.CombineText)
 		if contains {
 			service.RequestPolicy(c).AddEvent(service.PolicyEvent{ErrorCode: string(types.ErrorCodeSensitiveWordsDetected), ErrorSource: "local", Decision: service.PolicyDecision{Action: "stop", Reason: "local_rejection", Source: "global"}, Health: "unchanged"})
-			triggerCount := 0
-			userId := c.GetInt("id")
-			if userId > 0 {
-				count, countErr := model.IncrementSensitiveWordTriggerCount(userId)
-				if countErr == nil {
-					triggerCount = count
-				} else {
-					logger.LogError(c, "failed to increment sensitive word trigger count: "+countErr.Error())
-				}
-			}
 			requestContent, matches := service.BuildSensitiveWordExcerpt(meta.CombineText, words, service.SensitiveWordExcerptLimit)
 			matchedWordsJSON, _ := common.Marshal(words)
 			matchLocations, _ := common.Marshal(matches)
-			if err := model.RecordSensitiveWordViolation(&model.SensitiveWordViolation{
-				UserId:         userId,
-				Username:       c.GetString("username"),
-				Ip:             c.ClientIP(),
-				UserAgent:      c.Request.UserAgent(),
-				RequestPath:    c.Request.URL.Path,
+			violation := &model.SensitiveWordViolation{
 				GroupName:      sensitiveCheckGroup,
-				ModelName:      info.OriginModelName,
 				RequestContent: requestContent,
 				MatchedWords:   string(matchedWordsJSON),
 				MatchLocations: string(matchLocations),
-				TriggerCount:   triggerCount,
-				Highlighted:    triggerCount >= model.SensitiveWordHighlightThreshold,
-			}); err != nil {
-				logger.LogError(c, "failed to record sensitive word violation: "+err.Error())
 			}
-			logger.LogWarn(c, fmt.Sprintf("user sensitive words detected: %s (count=%d)", strings.Join(words, ", "), triggerCount))
-			// 命中敏感词的请求送 AI 复核（异步、不阻断本响应），用于甄别词库误伤。
-			service.EnqueueSensitiveHitAIReview(c, info, sensitiveCheckGroup, requestContent, string(matchedWordsJSON))
+			autoBanned := service.RecordSensitiveWordHit(c, info, violation)
+			logger.LogWarn(c, fmt.Sprintf("user sensitive words detected: %s (count=%d)", strings.Join(words, ", "), violation.TriggerCount))
 			message := "检测到敏感词，请求已停止。请切换对话。"
 			// 命中词直接回显给用户，便于其自行修改提示词；仅当匹配器未给出具体词时
 			// 才退回不带词的通告。
 			if matchedWords := strings.Join(words, "、"); matchedWords != "" {
 				message = fmt.Sprintf("检测到敏感词[%s]，请求已停止。请切换对话。", matchedWords)
 			}
-			// 累计触发次数达到配置阈值后自动封禁，封禁原因为 prohibited_words。
-			// 封禁失败时保留原始拦截响应，避免风控写库故障放行请求。
-			if userId > 0 && setting.ShouldAutoBanForSensitiveWords(triggerCount) {
-				if banErr := service.BanUserForSensitiveWords(userId); banErr != nil {
-					logger.LogError(c, "failed to auto ban user for sensitive words: "+banErr.Error())
-				} else {
-					logger.LogWarn(c, fmt.Sprintf("user auto banned for sensitive words (count=%d)", triggerCount))
-					message = common.TranslateMessage(c, i18n.MsgSensitiveWordAutoBanned)
-				}
+			if autoBanned {
+				message = common.TranslateMessage(c, i18n.MsgSensitiveWordAutoBanned)
 			}
 			return types.NewErrorWithStatusCode(errors.New(message), types.ErrorCodeSensitiveWordsDetected, http.StatusForbidden, types.ErrOptionWithSkipRetry())
 		}
 	}
 
-	// AI 事后审核抽检：仅做内存操作（抽中才有摘录拷贝），不影响请求延迟。
-	service.MaybeEnqueueSampledAIReview(c, info, sensitiveCheckGroup)
+	service.PrepareSampledAIReview(c, info, sensitiveCheckGroup)
 
 	tokens, err := service.EstimateRequestToken(c, meta, info)
 	if err != nil {

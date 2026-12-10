@@ -180,6 +180,9 @@ type TransformContext struct {
 	// Media gives the hook's utils the request's attachments; nil when the
 	// stage offers none.
 	Media MediaSource `json:"-"`
+	// ObserveKeywordMatches receives nonempty keyword matches during the hook
+	// for host-side processing. The callback is only available to the Go host.
+	ObserveKeywordMatches func(field, text string, matches []KeywordMatch) `json:"-"`
 	// keywordFields are the plugin's keywords format properties.
 	keywordFields []string
 }

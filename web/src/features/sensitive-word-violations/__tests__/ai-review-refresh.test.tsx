@@ -30,6 +30,7 @@ import { createInstance } from 'i18next'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { RiskControlCenter } from '..'
 import type {
   AIReviewFilters,
   AIReviewRecord,
@@ -41,7 +42,6 @@ import { AIReviewTab } from '../components/ai-review-tab'
 const apiMocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 
 vi.mock('@/lib/api', () => ({ api: apiMocks }))
-vi.mock('@/components/date-picker', () => ({ DatePicker: () => null }))
 
 const i18n = createInstance()
 await i18n.init({
@@ -131,12 +131,10 @@ function recordPage(
   return { page, page_size: 20, total, items }
 }
 
-function renderReview(): void {
+function renderReview(component = <AIReviewTab />): void {
   render(
     <I18nextProvider i18n={i18n}>
-      <QueryClientProvider client={client}>
-        <AIReviewTab />
-      </QueryClientProvider>
+      <QueryClientProvider client={client}>{component}</QueryClientProvider>
     </I18nextProvider>
   )
 }
@@ -173,6 +171,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   client.clear()
+  vi.useRealTimers()
   vi.restoreAllMocks()
   apiMocks.get.mockReset()
   apiMocks.post.mockReset()
@@ -356,5 +355,123 @@ describe('AI review reset and refresh', () => {
       page_size: 20,
       user: 'alice',
     })
+  })
+})
+
+describe('AI review conditional deletion', () => {
+  test('opens from the risk control center and deletes by verdict, pending status and a whole-day range', async () => {
+    vi.setSystemTime(new Date(2025, 8, 17, 12))
+    const user = userEvent.setup()
+    recordsRequest.mockResolvedValue(recordPage([alice, safe]))
+    apiMocks.post.mockImplementationOnce(async () => {
+      recordsRequest.mockResolvedValue(recordPage([safe]))
+      statsRequest.mockResolvedValue({ ...stats, counts: {} })
+      return { data: { success: true, data: { deleted: 1 } } }
+    })
+    renderReview(<RiskControlCenter />)
+
+    await screen.findByRole('button', { name: 'alice' })
+    expect(
+      screen.getByRole('button', { name: 'Delete records' })
+    ).toBeDisabled()
+    const trigger = screen.getByRole('button', { name: 'Delete by condition' })
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Delete by condition',
+    })
+    const confirm = within(dialog).getByRole('button', {
+      name: 'Confirm delete',
+    })
+    expect(confirm).toBeDisabled()
+    await user.selectOptions(
+      within(dialog).getByRole('combobox', { name: 'Verdict' }),
+      'flagged'
+    )
+    await user.selectOptions(
+      within(dialog).getByRole('combobox', { name: 'Status' }),
+      '0'
+    )
+    await waitFor(() => expect(confirm).toBeEnabled())
+
+    const start = within(dialog).getByLabelText('Start Time')
+    await user.click(start)
+    await user.click(await screen.findByRole('button', { name: /^Today,/ }))
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(start).toHaveAttribute('aria-expanded', 'false'))
+    await waitFor(() => expect(confirm).toBeDisabled())
+    expect(apiMocks.post).not.toHaveBeenCalled()
+
+    const end = within(dialog).getByLabelText('End Time')
+    await user.click(end)
+    await user.click(await screen.findByRole('button', { name: /^Today,/ }))
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(end).toHaveAttribute('aria-expanded', 'false'))
+    await waitFor(() => expect(confirm).toBeEnabled())
+    await user.click(confirm)
+
+    expect(apiMocks.post).toHaveBeenCalledExactlyOnceWith(
+      '/api/ai-review/delete',
+      {
+        ids: [],
+        filters: {
+          verdict: 'flagged',
+          admin_status: 0,
+          start_time: new Date(2025, 8, 17, 0).getTime() / 1000,
+          end_time: new Date(2025, 8, 17, 23, 59, 59).getTime() / 1000,
+        },
+      }
+    )
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    expect(await screen.findByText('Pending: 0')).toBeVisible()
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: 'alice' })
+      ).not.toBeInTheDocument()
+    )
+    expect(screen.getByRole('button', { name: 'bob-safe' })).toBeVisible()
+  })
+
+  test('keeps the chosen condition when the API rejects the deletion', async () => {
+    const user = userEvent.setup()
+    recordsRequest.mockResolvedValue(recordPage([alice]))
+    let respond!: (response: {
+      data: { success: false; message: string }
+    }) => void
+    apiMocks.post.mockReturnValueOnce(
+      new Promise((resolve) => {
+        respond = resolve
+      })
+    )
+    renderReview()
+
+    await screen.findByRole('button', { name: 'alice' })
+    await user.click(
+      screen.getByRole('button', { name: 'Delete by condition' })
+    )
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Delete by condition',
+    })
+    const verdict = within(dialog).getByRole('combobox', { name: 'Verdict' })
+    const confirm = within(dialog).getByRole('button', {
+      name: 'Confirm delete',
+    })
+    await user.selectOptions(verdict, 'flagged')
+    await waitFor(() => expect(confirm).toBeEnabled())
+    await user.click(confirm)
+    expect(
+      await within(dialog).findByRole('button', { name: 'Deleting...' })
+    ).toBeDisabled()
+    expect(verdict).toBeDisabled()
+
+    await act(async () => {
+      respond({ data: { success: false, message: 'Invalid deletion filters' } })
+    })
+
+    expect(
+      await within(dialog).findByRole('button', { name: 'Confirm delete' })
+    ).toBeEnabled()
+    expect(verdict).toHaveValue('flagged')
+    expect(recordsRequest).toHaveBeenCalledTimes(1)
   })
 })

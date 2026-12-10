@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
+import { requireServerSuccess } from '@/lib/server-error-message'
 
 export type AIReviewSource = 'sampled' | 'sensitive_hit'
 export type AIReviewVerdict = 'flagged' | 'safe' | 'error'
@@ -72,6 +73,11 @@ export interface AIReviewFilters {
   end_time?: number
 }
 
+export type AIReviewDeleteFilters = Pick<
+  AIReviewFilters,
+  'verdict' | 'admin_status' | 'start_time' | 'end_time'
+>
+
 export interface AIReviewStats {
   counts: Record<string, number>
   queue_length: number
@@ -115,8 +121,10 @@ export async function deleteAIReviewRecords(input: {
   ids?: number[]
   days?: number
   beforeTime?: number
+  filters?: AIReviewDeleteFilters
 }) {
   const res = await api.post<{
+    success: boolean
     data: { deleted: number }
   }>('/api/ai-review/delete', {
     ids: input.ids ?? [],
@@ -124,6 +132,7 @@ export async function deleteAIReviewRecords(input: {
     ...(input.beforeTime !== undefined
       ? { before_time: input.beforeTime }
       : {}),
+    ...(input.filters ? { filters: input.filters } : {}),
   })
-  return res.data.data
+  return requireServerSuccess(res.data).data
 }

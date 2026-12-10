@@ -343,6 +343,8 @@ type Outcome struct {
 	Record   []relaycommon.RequestPluginRecord
 	Rejected *Rejection
 	Failed   *Failure
+	// filterHit is private evidence for the live request, outside the plugin records.
+	filterHit *requestFilterHit
 }
 
 // Run runs call.Stage on the instances in scope. It stops at the first
@@ -411,6 +413,7 @@ func (p *Plan) Run(ctx context.Context, call Call) Outcome {
 			next.record.Rejected = &relaycommon.RequestPluginRejected{Code: next.reject.Code}
 			outcome.Record = append(outcome.Record, next.record)
 			outcome.Rejected = &Rejection{Instance: instance.ID, Code: next.reject.Code, Message: next.reject.Message}
+			outcome.filterHit = next.filterHit
 			return outcome
 		}
 		step.Action, step.Effects = "continue", next.effects
@@ -436,6 +439,7 @@ type change struct {
 	effects   int
 	findings  []jsplugin.TransformFinding
 	reject    *jsplugin.TransformResult
+	filterHit *requestFilterHit
 	record    relaycommon.RequestPluginRecord
 }
 
@@ -463,7 +467,8 @@ func (p *Plan) runInstance(ctx context.Context, call Call, instance *request_plu
 		hookCtx = jsplugin.WithFetcher(ctx, service.RequestPluginFetcher(plugin, instance.Config))
 	}
 	attachments := newCallMedia(&p.media, view, media, call.form)
-	result, err := plugin.CallTransform(hookCtx, jsplugin.TransformContext{
+	attachments.captureText = instance.Plugin == "request-filter" && (call.Stage == StageIngress || call.Stage == StageEgress)
+	tctx := jsplugin.TransformContext{
 		Stage:         call.Stage,
 		Format:        call.Format,
 		Path:          call.Path,
@@ -478,7 +483,17 @@ func (p *Plan) runInstance(ctx context.Context, call Call, instance *request_plu
 		// Saving the instance validated its config and applied the defaults.
 		Config: instance.Config,
 		Media:  attachments,
-	}, request)
+	}
+	var keywordText string
+	var keywordMatches []jsplugin.KeywordMatch
+	if attachments.captureText {
+		tctx.ObserveKeywordMatches = func(field, text string, matches []jsplugin.KeywordMatch) {
+			if field == "keywords" {
+				keywordText, keywordMatches = text, matches
+			}
+		}
+	}
+	result, err := plugin.CallTransform(hookCtx, tctx, request)
 	if err != nil {
 		class := jsplugin.TransformErrorFailed
 		var transformErr *jsplugin.TransformError
@@ -498,6 +513,18 @@ func (p *Plan) runInstance(ctx context.Context, call Call, instance *request_plu
 	}
 	if result.Action == "reject" {
 		next.reject = &result
+		if attachments.captureText && result.Code == "request_filtered" {
+			hit := &requestFilterHit{group: call.Group, model: call.Model}
+			if result.RuleID == "keywords" && len(keywordMatches) > 0 {
+				hit.excerpt, hit.matches = requestFilterKeywordExcerpt(keywordText, keywordMatches)
+			} else {
+				hit.excerpt = requestFilterExcerpt(view, attachments.checkedText)
+				if word := requestFilterRuleKeyword(instance.Config, result.RuleID); word != "" {
+					hit.matches = []service.SensitiveWordMatch{{Word: word, Start: -1}}
+				}
+			}
+			next.filterHit = hit
+		}
 		return next, "", nil
 	}
 	if len(result.Effects) == 0 {

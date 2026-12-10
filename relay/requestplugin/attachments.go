@@ -285,6 +285,9 @@ type callMedia struct {
 	marks       map[string]*relaycommon.RequestPluginAttachment
 	// order is the order the call first marked attachments in.
 	order []string
+	// Only the request filter uses the text it read as evidence for a rejection.
+	captureText bool
+	checkedText []string
 }
 
 func newCallMedia(request *requestMedia, view []byte, media []inlineMedia, form *formBody) *callMedia {
@@ -514,6 +517,9 @@ func (m *callMedia) MediaText(ctx context.Context, ref string, maxChars int) (js
 		m.mark(ref, attachmentTruncated, "")
 	} else {
 		m.mark(ref, attachmentChecked, "")
+	}
+	if m.captureText && text != "" {
+		m.checkedText = append(m.checkedText, text)
 	}
 	return jsplugin.MediaText{Text: text, Truncated: truncated}, true
 }

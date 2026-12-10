@@ -57,6 +57,8 @@ func ValidateSensitiveWordAutoBanThreshold(value string) error {
 // ShouldAutoBanForSensitiveWords 判断用户的累计触发次数是否达到自动封禁阈值。
 // 阈值按「达到即封禁」处理，与管理端标记重点用户的语义保持一致。
 func ShouldAutoBanForSensitiveWords(triggerCount int) bool {
+	common.OptionMapRWMutex.RLock()
+	defer common.OptionMapRWMutex.RUnlock()
 	if !SensitiveWordAutoBanEnabled {
 		return false
 	}

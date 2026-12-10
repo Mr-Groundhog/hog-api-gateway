@@ -15,6 +15,29 @@ import (
 	"gorm.io/gorm"
 )
 
+type aiReviewRecordFilters struct {
+	Verdict     *string `json:"verdict"`
+	AdminStatus *int    `json:"admin_status"`
+	StartTime   *int64  `json:"start_time"`
+	EndTime     *int64  `json:"end_time"`
+}
+
+func (filters aiReviewRecordFilters) apply(query *gorm.DB) *gorm.DB {
+	if filters.Verdict != nil {
+		query = query.Where("verdict = ?", *filters.Verdict)
+	}
+	if filters.AdminStatus != nil {
+		query = query.Where("admin_status = ?", *filters.AdminStatus)
+	}
+	if filters.StartTime != nil {
+		query = query.Where("created_at >= ?", *filters.StartTime)
+	}
+	if filters.EndTime != nil {
+		query = query.Where("created_at <= ?", *filters.EndTime)
+	}
+	return query
+}
+
 func applyAIReviewFilters(query *gorm.DB, c *gin.Context) *gorm.DB {
 	if user := strings.TrimSpace(c.Query("user")); user != "" {
 		pattern := "%" + user + "%"
@@ -24,25 +47,26 @@ func applyAIReviewFilters(query *gorm.DB, c *gin.Context) *gorm.DB {
 			query = query.Where("username LIKE ?", pattern)
 		}
 	}
-	if verdict := strings.TrimSpace(c.Query("verdict")); verdict != "" {
-		query = query.Where("verdict = ?", verdict)
-	}
 	if source := strings.TrimSpace(c.Query("source")); source != "" {
 		query = query.Where("source = ?", source)
 	}
 	if category := strings.TrimSpace(c.Query("category")); category != "" {
 		query = query.Where("category = ?", category)
 	}
+	var filters aiReviewRecordFilters
+	if verdict := strings.TrimSpace(c.Query("verdict")); verdict != "" {
+		filters.Verdict = &verdict
+	}
 	if status, err := strconv.Atoi(c.Query("admin_status")); err == nil && status >= 0 {
-		query = query.Where("admin_status = ?", status)
+		filters.AdminStatus = &status
 	}
 	if startTime, err := strconv.ParseInt(c.Query("start_time"), 10, 64); err == nil && startTime > 0 {
-		query = query.Where("created_at >= ?", startTime)
+		filters.StartTime = &startTime
 	}
 	if endTime, err := strconv.ParseInt(c.Query("end_time"), 10, 64); err == nil && endTime > 0 {
-		query = query.Where("created_at <= ?", endTime)
+		filters.EndTime = &endTime
 	}
-	return query
+	return filters.apply(query)
 }
 
 // GetAIReviewRecords returns paginated AI review records for administrators.
@@ -185,50 +209,77 @@ func sendAIReviewWarning(record *model.AIReviewRecord) error {
 		i18n.Translate(lang, i18n.MsgAIReviewWarnContent, params), nil))
 }
 
-// DeleteAIReviewRecords permanently removes selected records or records older
-// than the requested cutoff.
+// DeleteAIReviewRecords permanently removes selected records, records matching
+// all supplied filters, or records older than the requested cutoff.
 func DeleteAIReviewRecords(c *gin.Context) {
 	var req struct {
-		Ids        []int `json:"ids"`
-		Days       int   `json:"days"`
-		BeforeTime int64 `json:"before_time"`
+		Ids        []int                  `json:"ids"`
+		Days       int                    `json:"days"`
+		BeforeTime int64                  `json:"before_time"`
+		Filters    *aiReviewRecordFilters `json:"filters"`
 	}
 	if err := common.DecodeJson(c.Request.Body, &req); err != nil {
 		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid delete cutoff"))
 		return
 	}
-	if len(req.Ids) == 0 && req.BeforeTime <= 0 && req.Days <= 0 {
+	query := model.DB
+	switch {
+	case req.Filters != nil:
+		filters := *req.Filters
+		if len(req.Ids) > 0 || req.Days != 0 || req.BeforeTime != 0 {
+			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid deletion filters"))
+			return
+		}
+		if filters.Verdict == nil && filters.AdminStatus == nil && filters.StartTime == nil && filters.EndTime == nil {
+			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Select at least one deletion condition."))
+			return
+		}
+		if filters.Verdict != nil {
+			switch *filters.Verdict {
+			case model.AIReviewVerdictFlagged, model.AIReviewVerdictSafe, model.AIReviewVerdictError:
+			default:
+				common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid deletion filters"))
+				return
+			}
+		}
+		if filters.AdminStatus != nil && (*filters.AdminStatus < model.AIReviewStatusPending || *filters.AdminStatus > model.AIReviewStatusNoActionNeeded) {
+			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid deletion filters"))
+			return
+		}
+		if filters.StartTime != nil || filters.EndTime != nil {
+			if filters.StartTime == nil || filters.EndTime == nil || *filters.StartTime <= 0 || *filters.EndTime < *filters.StartTime {
+				common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Select a valid start and end date."))
+				return
+			}
+		}
+		query = filters.apply(query.WithContext(c.Request.Context()))
+	case len(req.Ids) > 0:
+		for _, id := range req.Ids {
+			if id <= 0 {
+				common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid record id"))
+				return
+			}
+		}
+		query = query.Where("id IN ?", req.Ids)
+	case req.BeforeTime > 0 || req.Days > 0:
+		cutoff := req.BeforeTime
+		if cutoff <= 0 {
+			if req.Days > 36500 {
+				common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Days must be between 1 and 36500"))
+				return
+			}
+			cutoff = time.Now().Add(-time.Duration(req.Days) * 24 * time.Hour).Unix()
+			if cutoff <= 0 {
+				common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Days must be between 1 and 36500"))
+				return
+			}
+		}
+		query = query.Where("created_at < ?", cutoff)
+	default:
 		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("At least one record must be selected"))
 		return
 	}
-	for _, id := range req.Ids {
-		if id <= 0 {
-			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid record id"))
-			return
-		}
-	}
-	if len(req.Ids) > 0 {
-		result := model.DB.Where("id IN ?", req.Ids).Delete(&model.AIReviewRecord{})
-		if result.Error != nil {
-			common.ApiError(c, result.Error)
-			return
-		}
-		common.ApiSuccess(c, gin.H{"deleted": result.RowsAffected})
-		return
-	}
-	cutoff := req.BeforeTime
-	if cutoff <= 0 {
-		if req.Days < 1 || req.Days > 36500 {
-			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Days must be between 1 and 36500"))
-			return
-		}
-		cutoff = time.Now().Add(-time.Duration(req.Days) * 24 * time.Hour).Unix()
-	}
-	if cutoff <= 0 {
-		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Days must be between 1 and 36500"))
-		return
-	}
-	result := model.DB.Where("created_at < ?", cutoff).Delete(&model.AIReviewRecord{})
+	result := query.Delete(&model.AIReviewRecord{})
 	if result.Error != nil {
 		common.ApiError(c, result.Error)
 		return

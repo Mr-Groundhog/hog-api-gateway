@@ -37,6 +37,7 @@ type (
 	HostProtocolDefinition = pluginkit.HostProtocolDefinition
 	HostProtocolOperation  = pluginkit.HostProtocolOperation
 	JSONState              = pluginkit.JSONState
+	KeywordMatch           = pluginkit.KeywordMatch
 	LoadedPlugin           = pluginkit.LoadedPlugin
 	LocalizedText          = pluginkit.LocalizedText
 	LoginContext           = pluginkit.LoginContext

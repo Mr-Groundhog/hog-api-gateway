@@ -205,6 +205,38 @@ afterEach(() => {
 })
 
 describe('request policy settings', () => {
+  it('shows and saves cumulative sensitive-word auto-ban settings', async () => {
+    settings.SensitiveWordAutoBanThreshold = 12
+    await renderPolicies(
+      '/system-settings/request-policies/sensitive-word-auto-ban'
+    )
+
+    const autoBan = await screen.findByRole('switch', {
+      name: 'Auto-ban repeat offenders',
+    })
+    const threshold = screen.getByRole('spinbutton', {
+      name: 'Auto-ban threshold',
+    })
+    expect(autoBan).not.toBeChecked()
+    expect(threshold).toHaveValue(12)
+    expect(threshold).toBeDisabled()
+
+    await userEvent.click(autoBan)
+    expect(threshold).toBeEnabled()
+    fireEvent.change(threshold, { target: { value: '15' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(2))
+    expect(api.put).toHaveBeenNthCalledWith(1, '/api/option/', {
+      key: 'SensitiveWordAutoBanThreshold',
+      value: '15',
+    })
+    expect(api.put).toHaveBeenNthCalledWith(2, '/api/option/', {
+      key: 'SensitiveWordAutoBanEnabled',
+      value: 'true',
+    })
+  })
+
   it('saving AI review retains switches, excluded groups and edited settings after reload', async () => {
     vi.mocked(api.put).mockImplementation(async (_url, body) => {
       const update = body as { key: keyof RequestPolicySettings; value: string }

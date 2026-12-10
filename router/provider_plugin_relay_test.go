@@ -27,13 +27,16 @@ import (
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
+	"github.com/QuantumNous/new-api/relay/requestplugin"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/config"
 	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/setting/request_plugin_setting"
+	"github.com/QuantumNous/new-api/setting/risk_setting"
 
 	"github.com/MoeForge/moego/regexp"
 	"github.com/bytedance/gopkg/util/gopool"
@@ -2064,6 +2067,78 @@ export function outbound(ctx, req) {
 		gjson.Get(errorLog.Other, "request_plugins").Raw)
 	assert.Equal(t, "reject", gjson.Get(errorLog.Other, `admin_info.request_plugins.0.action`).Str)
 	assert.Equal(t, "door", gjson.Get(errorLog.Other, `admin_info.request_plugins.0.instance`).Str)
+}
+
+func TestRequestFilterRecordsViolationsAndAutoBans(t *testing.T) {
+	harness := newRelayHarness(t)
+	require.NoError(t, model.DB.AutoMigrate(&model.SensitiveWordViolation{}, &model.UserSession{}))
+	previousErrorLog := constant.ErrorLogEnabled
+	previousAutoBan, previousThreshold := setting.SensitiveWordAutoBanEnabled, setting.SensitiveWordAutoBanThreshold
+	previousAIReview := risk_setting.GetAIReviewSetting().Enabled
+	constant.ErrorLogEnabled = false
+	setting.SensitiveWordAutoBanEnabled, setting.SensitiveWordAutoBanThreshold = true, 2
+	risk_setting.ApplyAIReviewConfigUpdate("enabled", "false")
+	t.Cleanup(func() {
+		constant.ErrorLogEnabled = previousErrorLog
+		setting.SensitiveWordAutoBanEnabled, setting.SensitiveWordAutoBanThreshold = previousAutoBan, previousThreshold
+		risk_setting.ApplyAIReviewConfigUpdate("enabled", strconv.FormatBool(previousAIReview))
+		require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{request_plugin_setting.InstancesOption: "[]"}))
+	})
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{request_plugin_setting.InstancesOption: `[
+		{"id":"filter","name":"Filter","plugin":"request-filter","enabled":true,"global":true,"config":{
+			"keywords":"Restricted\nunused", "rules":[{"id":"final-text","type":"keyword","pattern":"denied upstream"}]
+		}}
+	]`}))
+	channel := harness.newChannel(constant.ChannelTypeOpenAI, "sk-upstream")
+	paramOverride := `{"messages":[{"role":"user","content":"denied upstream prompt"}]}`
+	channel.ParamOverride = &paramOverride
+	harness.install(t, channel)
+	path := "/v1/chat/completions"
+	blockedBody := strings.Replace(relayTestBody, "hello there", "先unrestricted client prompt", 1)
+
+	preview := requestplugin.DryRun(t.Context(), requestplugin.DryRunInput{
+		Format: "openai", Model: relayTestModel, Group: "default", Path: path, Body: []byte(blockedBody),
+	})
+	require.NotNil(t, preview.Rejected)
+	count, err := model.CountSensitiveWordViolations(harness.userID)
+	require.NoError(t, err)
+	assert.Zero(t, count)
+
+	ingress := harness.post(t, path, blockedBody)
+	require.Equal(t, http.StatusBadRequest, ingress.status, ingress.body)
+	assert.Equal(t, "request_rejected", gjson.Get(ingress.body, "error.code").Str)
+	var user model.User
+	require.NoError(t, model.DB.First(&user, harness.userID).Error)
+	assert.Equal(t, 1, user.SensitiveWordTriggerCount)
+	assert.Equal(t, common.UserStatusEnabled, user.Status)
+
+	egress := harness.post(t, path, relayTestBody)
+	require.Equal(t, http.StatusBadRequest, egress.status, egress.body)
+	assert.Equal(t, "request_rejected", gjson.Get(egress.body, "error.code").Str)
+	assert.Empty(t, harness.upstream.captured())
+	var records []model.SensitiveWordViolation
+	require.NoError(t, model.DB.Where("user_id = ?", harness.userID).Order("id").Find(&records).Error)
+	require.Len(t, records, 2)
+	assert.Contains(t, records[0].RequestContent, "先unrestricted client prompt")
+	assert.JSONEq(t, `["Restricted"]`, records[0].MatchedWords)
+	assert.JSONEq(t, `[{"word":"Restricted","start":3}]`, records[0].MatchLocations)
+	assert.Contains(t, records[1].RequestContent, "denied upstream prompt")
+	assert.JSONEq(t, `["denied upstream"]`, records[1].MatchedWords)
+	assert.Equal(t, 2, records[1].TriggerCount)
+	var logs []model.Log
+	require.NoError(t, model.LOG_DB.Where("user_id = ? AND type = ?", harness.userID, model.LogTypeError).Order("id").Find(&logs).Error)
+	require.Len(t, logs, 2)
+	assert.Equal(t, "ingress", gjson.Get(logs[0].Other, "request_plugins.0.stage").Str)
+	assert.Equal(t, "egress", gjson.Get(logs[1].Other, "request_plugins.0.stage").Str)
+	for _, entry := range logs {
+		assert.Equal(t, "request_filtered", gjson.Get(entry.Other, "request_plugins.0.rejected.code").Str)
+		assert.NotContains(t, entry.Other, "Restricted")
+		assert.NotContains(t, entry.Other, "denied upstream")
+	}
+	require.NoError(t, model.DB.First(&user, harness.userID).Error)
+	assert.Equal(t, 2, user.SensitiveWordTriggerCount)
+	assert.Equal(t, common.UserStatusDisabled, user.Status)
+	assert.Equal(t, model.UserBanReasonProhibitedWords, user.BanReason)
 }
 
 // The channel's own settings win over request plugins: its param override

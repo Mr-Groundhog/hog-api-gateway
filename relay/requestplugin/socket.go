@@ -16,6 +16,7 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/request_plugin_setting"
 
 	"github.com/gin-gonic/gin"
@@ -284,7 +285,8 @@ func (r *Realtime) ClientEvent(eventType string, message []byte) (patched []byte
 	call := r.call
 	call.Stage, call.Format, call.Body = StageIngress, string(types.RelayFormatOpenAIResponses), view
 	outcome := r.plan.Run(r.ctx, call)
-	r.add(auditSteps(outcome), outcome.Record)
+	steps := auditSteps(outcome)
+	r.add(steps, outcome.Record)
 	apiErr := settle(r.c, outcome)
 	if apiErr == nil && !bytes.Equal(outcome.Body, view) {
 		var err error
@@ -294,6 +296,15 @@ func (r *Realtime) ClientEvent(eventType string, message []byte) (patched []byte
 		}
 	}
 	if apiErr != nil {
+		if outcome.filterHit != nil {
+			channelID := 0
+			if call.Channel != nil {
+				channelID = call.Channel.ID
+			}
+			info := &relaycommon.RelayInfo{}
+			info.SetRequestPluginIngress(steps, outcome.Record)
+			service.RecordRelayErrorLog(r.c, channelID, apiErr, info)
+		}
 		r.toClient(realtimeError(apiErr, gjson.GetBytes(message, "event_id").Str))
 		return nil, true
 	}

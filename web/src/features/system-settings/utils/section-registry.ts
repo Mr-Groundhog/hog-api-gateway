@@ -25,6 +25,7 @@ import type { ReactNode } from 'react'
 export type SectionDefinition<TSettings, TExtraArgs extends unknown[] = []> = {
   id: string
   titleKey: string
+  navTitleKey?: string
   build: (settings: TSettings, ...extraArgs: TExtraArgs) => ReactNode
 }
 
@@ -68,7 +69,7 @@ export function createSectionRegistry<
     badges?: Partial<Record<SectionId, string>>
   ) {
     return sections.map((section) => ({
-      title: t(section.titleKey),
+      title: t(section.navTitleKey ?? section.titleKey),
       url:
         urlStyle === 'path'
           ? `${basePath}/${section.id}`

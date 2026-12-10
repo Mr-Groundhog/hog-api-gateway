@@ -49,6 +49,13 @@ type keywordMatcher struct {
 	spelling map[string]string
 }
 
+// KeywordMatch describes the first occurrence of a configured keyword. Start
+// is the rune offset in the text supplied to utils.keywords.
+type KeywordMatch struct {
+	Word  string
+	Start int
+}
+
 func newKeywordList(text string, hash [sha256.Size]byte) *keywordList {
 	list := &keywordList{hash: hash}
 	seen := make(map[string]struct{})
@@ -105,18 +112,19 @@ func (l *keywordList) matcher(caseSensitive bool) *keywordMatcher {
 
 // find returns the distinct keywords in text, as the list spells them, in
 // the order they first end in text; at most limit.
-func (m *keywordMatcher) find(text string, limit int) []string {
+func (m *keywordMatcher) find(text string, limit int) []KeywordMatch {
 	if m.machine == nil || text == "" {
 		return nil
 	}
 	if m.spelling != nil {
 		text = strings.ToLower(text)
 	}
-	var found []string
+	var found []KeywordMatch
 	// Each chunk starts with the last runes of the one before, one fewer
 	// than the longest keyword, so a keyword across two chunks lies whole in
 	// the second; one that ends in those runes was found in the first.
 	chunk := make([]rune, 0, max(keywordSearchChunk, 2*m.longest))
+	chunkStart := 0
 	for rest := text; ; {
 		for len(chunk) < cap(chunk) && rest != "" {
 			char, size := utf8.DecodeRuneInString(rest)
@@ -128,17 +136,20 @@ func (m *keywordMatcher) find(text string, limit int) []string {
 			if m.spelling != nil {
 				word = m.spelling[word]
 			}
-			if slices.Contains(found, word) {
+			if slices.ContainsFunc(found, func(match KeywordMatch) bool { return match.Word == word }) {
 				continue
 			}
-			if found = append(found, word); len(found) == limit {
+			found = append(found, KeywordMatch{Word: word, Start: chunkStart + term.Pos})
+			if len(found) == limit {
 				return found
 			}
 		}
 		if rest == "" {
 			return found
 		}
-		chunk = append(chunk[:0], chunk[len(chunk)-(m.longest-1):]...)
+		advance := len(chunk) - (m.longest - 1)
+		chunkStart += advance
+		chunk = append(chunk[:0], chunk[advance:]...)
 	}
 }
 
@@ -254,13 +265,16 @@ func (c *runtimeCall) keywords(r *moejs.Realm, fieldArgument, textArgument, opti
 		}
 		caseSensitive = value.IsTrue()
 	}
-	var found []string
+	var found []KeywordMatch
 	if list := instanceKeywordsOf(c.engine.key, c.transform).lists[field]; list != nil {
 		found = list.matcher(caseSensitive).find(text, maxKeywordMatches)
 	}
 	items := make([]moejs.Value, len(found))
-	for index, word := range found {
-		items[index] = moejs.String(word)
+	for index, match := range found {
+		items[index] = moejs.String(match.Word)
+	}
+	if len(found) > 0 && c.transform.ObserveKeywordMatches != nil {
+		c.transform.ObserveKeywordMatches(field, text, found)
 	}
 	return r.FromGo(r.NewArrayFromSlice(items))
 }
