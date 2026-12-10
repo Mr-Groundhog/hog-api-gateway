@@ -3077,7 +3077,7 @@ export function ChannelMutateDrawer({
                             JSON.stringify(
                               {
                                 'User-Agent':
-                                  'codex-tui/0.164.0 (Windows 10.0.26200; x86_64) WindowsTerminal (codex-tui; 0.164.0)',
+                                  'codex-tui/0.175.0 (Windows 10.0.26200; x86_64) WindowsTerminal (codex-tui; 0.175.0)',
                               },
                               null,
                               2
@@ -3089,7 +3089,7 @@ export function ChannelMutateDrawer({
                             JSON.stringify(
                               {
                                 'User-Agent':
-                                  'claude-cli/2.1.310 (external, cli )',
+                                  'claude-cli/2.1.337 (external, cli )',
                               },
                               null,
                               2
