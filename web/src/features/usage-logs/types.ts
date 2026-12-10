@@ -337,6 +337,7 @@ export interface LogOtherData {
   is_system_prompt_overwritten?: boolean
   po?: string[]
   request_plugins?: RequestPluginRecordItem[]
+  request_filter_keywords?: string[]
   billing_source?: string
   group?: string
   stream_status?: {

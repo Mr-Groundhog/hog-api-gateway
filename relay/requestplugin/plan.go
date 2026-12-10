@@ -411,6 +411,9 @@ func (p *Plan) Run(ctx context.Context, call Call) Outcome {
 			step.Action, step.RuleID = "reject", next.reject.RuleID
 			outcome.Steps = append(outcome.Steps, step)
 			next.record.Rejected = &relaycommon.RequestPluginRejected{Code: next.reject.Code}
+			if next.filterHit != nil {
+				next.record.Rejected.MatchedKeywords = next.filterHit.matchedKeywords()
+			}
 			outcome.Record = append(outcome.Record, next.record)
 			outcome.Rejected = &Rejection{Instance: instance.ID, Code: next.reject.Code, Message: next.reject.Message}
 			outcome.filterHit = next.filterHit

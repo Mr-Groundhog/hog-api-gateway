@@ -52,7 +52,12 @@ function makeLog(other: LogOtherData): UsageLog {
   }
 }
 
-function renderDetails(isAdmin: boolean): void {
+function renderDetails(
+  isAdmin: boolean,
+  other: LogOtherData = {
+    admin_info: { reject_reason: 'blocked by channel policy' },
+  }
+): void {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -63,11 +68,7 @@ function renderDetails(isAdmin: boolean): void {
   render(
     <QueryClientProvider client={queryClient}>
       <DetailsDialog
-        log={makeLog({
-          admin_info: {
-            reject_reason: 'blocked by channel policy',
-          },
-        })}
+        log={makeLog(other)}
         isAdmin={isAdmin}
         isRoot={false}
         open
@@ -97,5 +98,16 @@ describe('usage log reject reason', () => {
 
     expect(screen.queryByText('Reject Reason')).toBeNull()
     expect(screen.queryByText('blocked by channel policy')).toBeNull()
+    expect(screen.queryByText('Matched Words')).toBeNull()
+  })
+
+  test('shows matched request filter keywords on the user’s own log', () => {
+    renderDetails(false, {
+      request_filter_keywords: ['Restricted', 'denied upstream'],
+    })
+
+    expect(screen.getByText('Matched Words')).toBeInTheDocument()
+    expect(screen.getByText('Restricted')).toBeInTheDocument()
+    expect(screen.getByText('denied upstream')).toBeInTheDocument()
   })
 })

@@ -1618,6 +1618,7 @@
     "Codex channels use an OAuth JSON credential as the key.": "Codex channels use an OAuth JSON credential as the key.",
     "Codex CLI Header Passthrough": "Codex CLI Header Passthrough",
     "Codex credential must be a JSON object with access_token and account_id": "Codex credential must be a JSON object with access_token and account_id",
+    "Codex Desktop Template": "Codex Desktop Template",
     "Codex Template": "Codex Template",
     "Coffee voucher": "Coffee voucher",
     "Cohere": "Cohere",

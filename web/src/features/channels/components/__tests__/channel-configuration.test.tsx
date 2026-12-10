@@ -3134,6 +3134,35 @@ test('the header override CLI template picker confirms before filling the wildca
   ).toBeChecked()
 })
 
+test('switching the CLI template from Codex to Codex Desktop fills the desktop User-Agent', async () => {
+  const user = userEvent.setup()
+  render(<ConfigurationHarness currentRow={editingChannel} />)
+  await screen.findByDisplayValue('Existing channel')
+  await user.click(screen.getByRole('tab', { name: /Request & Response/ }))
+  const editor = screen.getByLabelText(
+    'Request Header Override'
+  ) as HTMLTextAreaElement
+  const templates = screen.getByRole('combobox', { name: 'CLI Template' })
+
+  await user.click(templates)
+  await user.click(
+    await screen.findByRole('option', { name: 'Codex Template' })
+  )
+  expect(JSON.parse(editor.value)).toEqual({
+    'User-Agent':
+      'codex-tui/0.175.0 (Windows 10.0.26200; x86_64) WindowsTerminal (codex-tui; 0.175.0)',
+  })
+
+  await user.click(templates)
+  await user.click(
+    await screen.findByRole('option', { name: 'Codex Desktop Template' })
+  )
+  expect(JSON.parse(editor.value)).toEqual({
+    'User-Agent':
+      'Codex Desktop/0.175.0-alpha.17 (Windows 10.0.26300; x86_64) unknown (Codex Desktop; 26.1201.41126)',
+  })
+})
+
 test('a New API channel binds upstream task plugins and publishes their models', async () => {
   const channel = channelSchema.parse({
     ...editingChannel,

@@ -1618,6 +1618,7 @@
     "Codex channels use an OAuth JSON credential as the key.": "Codex 渠道使用 OAuth JSON 凭据作为密钥。",
     "Codex CLI Header Passthrough": "Codex CLI 请求头透传",
     "Codex credential must be a JSON object with access_token and account_id": "Codex 凭据必须是包含 access_token 和 account_id 的 JSON 对象",
+    "Codex Desktop Template": "Codex Desktop 模板",
     "Codex Template": "Codex 模板",
     "Coffee voucher": "咖啡兑换券",
     "Cohere": "Cohere",

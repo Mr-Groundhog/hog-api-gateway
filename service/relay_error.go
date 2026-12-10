@@ -89,16 +89,18 @@ func RecordRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIError, 
 	if !types.IsRecordErrorLog(err) {
 		return
 	}
-	if !constant.ErrorLogEnabled {
-		if err.GetErrorCode() != types.ErrorCodeRequestRejected || relayInfo == nil {
-			return
-		}
-		if !slices.ContainsFunc(relayInfo.RequestPluginRecord, func(record relaycommon.RequestPluginRecord) bool {
+	var filterRejection *relaycommon.RequestPluginRejected
+	if err.GetErrorCode() == types.ErrorCodeRequestRejected && relayInfo != nil {
+		records := relayInfo.RequestPluginRecord
+		if index := slices.IndexFunc(records, func(record relaycommon.RequestPluginRecord) bool {
 			return record.Plugin == "request-filter" && (record.Stage == "ingress" || record.Stage == "egress") &&
 				record.Rejected != nil && record.Rejected.Code == "request_filtered"
-		}) {
-			return
+		}); index >= 0 {
+			filterRejection = records[index].Rejected
 		}
+	}
+	if !constant.ErrorLogEnabled && filterRejection == nil {
+		return
 	}
 	userId := c.GetInt("id")
 	tokenName := c.GetString("token_name")
@@ -112,6 +114,9 @@ func RecordRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIError, 
 	other.SetPublic("error_type", err.GetErrorType())
 	other.SetPublic("error_code", err.GetErrorCode())
 	other.SetPublic("status_code", err.StatusCode)
+	if filterRejection != nil && len(filterRejection.MatchedKeywords) > 0 {
+		other.SetPublic("request_filter_keywords", filterRejection.MatchedKeywords)
+	}
 	AppendRelayLogAdminInfo(c, relayInfo, other)
 	appendRequestPluginRecord(relayInfo, other)
 	AppendResponseModelLogInfo(relayInfo, other)

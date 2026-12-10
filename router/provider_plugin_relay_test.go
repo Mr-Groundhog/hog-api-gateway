@@ -2130,10 +2130,18 @@ func TestRequestFilterRecordsViolationsAndAutoBans(t *testing.T) {
 	require.Len(t, logs, 2)
 	assert.Equal(t, "ingress", gjson.Get(logs[0].Other, "request_plugins.0.stage").Str)
 	assert.Equal(t, "egress", gjson.Get(logs[1].Other, "request_plugins.0.stage").Str)
-	for _, entry := range logs {
-		assert.Equal(t, "request_filtered", gjson.Get(entry.Other, "request_plugins.0.rejected.code").Str)
-		assert.NotContains(t, entry.Other, "Restricted")
-		assert.NotContains(t, entry.Other, "denied upstream")
+	for i, entry := range logs {
+		details := gjson.Parse(entry.Other)
+		assert.Equal(t, "request_filtered", details.Get("request_plugins.0.rejected.code").Str)
+		assert.JSONEq(t, records[i].MatchedWords, details.Get("request_filter_keywords").Raw)
+		assert.JSONEq(t, `{"code":"request_filtered"}`, details.Get("request_plugins.0.rejected").Raw)
+	}
+	selfLogs, _, err := model.GetUserLogs(harness.userID, model.LogFilter{Type: model.LogTypeError}, 0, 10)
+	require.NoError(t, err)
+	require.Len(t, selfLogs, len(records))
+	for i, entry := range selfLogs {
+		assert.JSONEq(t, records[len(records)-1-i].MatchedWords, gjson.Get(entry.Other, "request_filter_keywords").Raw)
+		assert.False(t, gjson.Get(entry.Other, "admin_info").Exists())
 	}
 	require.NoError(t, model.DB.First(&user, harness.userID).Error)
 	assert.Equal(t, 2, user.SensitiveWordTriggerCount)

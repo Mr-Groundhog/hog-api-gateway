@@ -24,12 +24,16 @@ type requestFilterHit struct {
 	matches []service.SensitiveWordMatch
 }
 
-func (hit *requestFilterHit) record(c *gin.Context) {
+func (hit *requestFilterHit) matchedKeywords() []string {
 	words := make([]string, len(hit.matches))
 	for i, match := range hit.matches {
 		words[i] = match.Word
 	}
-	matchedWords, _ := common.Marshal(words)
+	return words
+}
+
+func (hit *requestFilterHit) record(c *gin.Context) {
+	matchedWords, _ := common.Marshal(hit.matchedKeywords())
 	matchLocations := []byte("[]")
 	if len(hit.matches) > 0 {
 		matchLocations, _ = common.Marshal(hit.matches)

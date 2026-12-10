@@ -125,6 +125,8 @@ type RequestPluginCount struct {
 
 type RequestPluginRejected struct {
 	Code string `json:"code"`
+	// MatchedKeywords passes the request filter's configured hits to the error log writer.
+	MatchedKeywords []string `json:"-"`
 }
 
 // Bounds of the public record on a log.

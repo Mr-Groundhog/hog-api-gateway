@@ -55,6 +55,7 @@ import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
 import { StatusBadge, type StatusBadgeProps } from '@/components/status-badge'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { IconBadge, type IconBadgeTone } from '@/components/ui/icon-badge'
 import { Label } from '@/components/ui/label'
@@ -605,6 +606,12 @@ export function DetailsDialog(props: DetailsDialogProps) {
   const { t } = useTranslation()
   const { copiedText, copyToClipboard } = useCopyToClipboard({ notify: false })
   const other = parseLogOther(props.log.other)
+  const filterKeywords = other?.request_filter_keywords
+  const matchedKeywords = Array.isArray(filterKeywords)
+    ? filterKeywords.filter(
+        (keyword) => typeof keyword === 'string' && keyword.length > 0
+      )
+    : []
   const typeConfig = getLogTypeConfig(props.log.type)
 
   const isViolation = isViolationFeeLog(other)
@@ -1010,6 +1017,22 @@ export function DetailsDialog(props: DetailsDialogProps) {
             variant='danger'
           >
             <p className='text-xs wrap-break-word'>{adminInfo.reject_reason}</p>
+          </DetailSection>
+        )}
+
+        {matchedKeywords.length > 0 && (
+          <DetailSection label={t('Matched Words')}>
+            <div className='flex flex-wrap gap-1.5'>
+              {matchedKeywords.map((keyword) => (
+                <Badge
+                  key={keyword}
+                  variant='destructive'
+                  className='h-auto max-w-full wrap-anywhere whitespace-pre-wrap'
+                >
+                  {keyword}
+                </Badge>
+              ))}
+            </div>
           </DetailSection>
         )}
 

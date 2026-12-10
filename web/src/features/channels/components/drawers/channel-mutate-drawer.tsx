@@ -3084,6 +3084,18 @@ export function ChannelMutateDrawer({
                             )
                           )
                           break
+                        case 'codex-desktop':
+                          field.onChange(
+                            JSON.stringify(
+                              {
+                                'User-Agent':
+                                  'Codex Desktop/0.175.0-alpha.17 (Windows 10.0.26300; x86_64) unknown (Codex Desktop; 26.1201.41126)',
+                              },
+                              null,
+                              2
+                            )
+                          )
+                          break
                         case 'claudecode':
                           field.onChange(
                             JSON.stringify(
@@ -3106,12 +3118,15 @@ export function ChannelMutateDrawer({
                     >
                       <SelectValue placeholder={t('CLI Template')} />
                     </SelectTrigger>
-                    <SelectContent align='start'>
+                    <SelectContent align='start' className='w-max'>
                       <SelectItem value='passthrough'>
                         {t('Passthrough Template')}
                       </SelectItem>
                       <SelectItem value='codex'>
                         {t('Codex Template')}
+                      </SelectItem>
+                      <SelectItem value='codex-desktop'>
+                        {t('Codex Desktop Template')}
                       </SelectItem>
                       <SelectItem value='claudecode'>
                         {t('Claude Code Template')}
