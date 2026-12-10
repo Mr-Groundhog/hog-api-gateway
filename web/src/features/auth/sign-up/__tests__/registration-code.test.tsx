@@ -37,6 +37,10 @@ const checkCode = vi.fn<
     data: { success: boolean; data?: { valid: boolean; reason?: string } }
   }>
 >()
+const signupLinks = [
+  ['/sign-up', undefined],
+  ['/sign-up?aff=link-aff', 'link-aff'],
+] as const
 let client: QueryClient
 
 function pendingCodeCheck() {
@@ -90,7 +94,7 @@ async function renderSignUp(
 }
 
 beforeEach(() => {
-  localStorage.clear()
+  window.localStorage.clear()
   checkCode.mockReset()
   checkCode.mockResolvedValue({
     data: { success: true, data: { valid: false, reason: 'invalid' } },
@@ -113,7 +117,8 @@ beforeEach(() => {
 
 afterEach(() => {
   client?.clear()
-  localStorage.clear()
+  window.localStorage.clear()
+  window.history.replaceState(null, '', '/')
 })
 
 describe('registration code gates account creation', () => {
@@ -154,38 +159,85 @@ describe('registration code gates account creation', () => {
     }
   )
 
-  it('disables buttons during validation and enables them only after success, carrying the verified code into OAuth', async () => {
-    const pending = pendingCodeCheck()
-    checkCode.mockReturnValue(pending.promise)
-    await renderSignUp()
-    await userEvent.type(
-      screen.getByRole('textbox', { name: 'Registration code' }),
-      'valid123'
-    )
-    await waitFor(() => expect(checkCode).toHaveBeenCalledWith('valid123'))
-    expect(
-      screen.getByRole('button', { name: 'Create account' })
-    ).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'GitHub' })).toBeDisabled()
-    await act(async () =>
-      pending.resolve({ data: { success: true, data: { valid: true } } })
-    )
-    await waitFor(() =>
+  it.each(signupLinks)(
+    'enables OAuth after code validation and takes the invitation from %s',
+    async (url, aff) => {
+      window.history.replaceState(null, '', url)
+      window.localStorage.setItem('aff', 'stored-aff')
+      const pending = pendingCodeCheck()
+      checkCode.mockReturnValue(pending.promise)
+      await renderSignUp()
+      await userEvent.type(
+        screen.getByRole('textbox', { name: 'Registration code' }),
+        'valid123'
+      )
+      await waitFor(() => expect(checkCode).toHaveBeenCalledWith('valid123'))
       expect(
         screen.getByRole('button', { name: 'Create account' })
-      ).toBeEnabled()
-    )
-    expect(screen.getByRole('button', { name: 'GitHub' })).toBeEnabled()
-    await userEvent.click(screen.getByRole('button', { name: 'GitHub' }))
-    await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith(
-        '/api/oauth/state',
-        expect.objectContaining({ registration_code: 'valid123' }),
-        expect.anything()
+      ).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'GitHub' })).toBeDisabled()
+      await act(async () =>
+        pending.resolve({ data: { success: true, data: { valid: true } } })
       )
-    )
-    expect(window.open).toHaveBeenCalled()
-  })
+      await waitFor(() =>
+        expect(
+          screen.getByRole('button', { name: 'Create account' })
+        ).toBeEnabled()
+      )
+      expect(screen.getByRole('button', { name: 'GitHub' })).toBeEnabled()
+      await userEvent.click(screen.getByRole('button', { name: 'GitHub' }))
+      await waitFor(() =>
+        expect(api.post).toHaveBeenCalledWith(
+          '/api/oauth/state',
+          expect.objectContaining({ registration_code: 'valid123', aff }),
+          expect.anything()
+        )
+      )
+      expect(window.open).toHaveBeenCalled()
+    }
+  )
+
+  it.each(signupLinks)(
+    'takes the invitation from %s when submitting password registration with a code',
+    async (url, affCode) => {
+      window.history.replaceState(null, '', url)
+      window.localStorage.setItem('aff', 'stored-aff')
+      checkCode.mockResolvedValue({
+        data: { success: true, data: { valid: true } },
+      })
+      await renderSignUp()
+      const user = userEvent.setup()
+      await user.type(
+        screen.getByRole('textbox', { name: 'Username' }),
+        'test-user'
+      )
+      await user.type(
+        screen.getByLabelText('Password', { exact: true }),
+        'Registration-password-123'
+      )
+      await user.type(
+        screen.getByLabelText('Confirm password', { exact: true }),
+        'Registration-password-123'
+      )
+      await user.type(
+        screen.getByRole('textbox', { name: 'Registration code' }),
+        'valid123'
+      )
+      const submit = screen.getByRole('button', { name: 'Create account' })
+      await waitFor(() => expect(submit).toBeEnabled())
+      await user.click(submit)
+      await waitFor(() =>
+        expect(api.post).toHaveBeenCalledWith(
+          '/api/user/register',
+          expect.objectContaining({
+            registration_code: 'valid123',
+            aff_code: affCode,
+          }),
+          expect.anything()
+        )
+      )
+    }
+  )
 
   it('immediately disables buttons when an accepted code changes, including during the debounce delay', async () => {
     checkCode.mockResolvedValueOnce({

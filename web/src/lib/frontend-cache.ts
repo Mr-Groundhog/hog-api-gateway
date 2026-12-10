@@ -25,7 +25,6 @@ const PRESERVED_LOCAL_STORAGE_KEYS = new Set([
   ...Object.values(THEME_STORAGE_KEYS),
   'user',
   'uid',
-  'aff',
   'oauth:binding:result',
 ])
 

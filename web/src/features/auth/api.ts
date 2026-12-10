@@ -26,11 +26,11 @@ import {
 } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
 
+import { getAffiliateCodeFromUrl } from './lib/affiliate'
 import {
   clearPasswordEncryptionCache,
   encryptPassword,
 } from './lib/password-encryption'
-import { getAffiliateCode } from './lib/storage'
 import type { TelegramAuthorization } from './lib/telegram-login'
 import type { VerificationOperation } from './secure-verification/types'
 import type {
@@ -179,13 +179,12 @@ export async function createOAuthAuthorization(
   proofToken?: string,
   registrationCode?: string
 ): Promise<{ state: string; authorizationUrl?: string }> {
-  const aff = intent === 'login' ? getAffiliateCode() : ''
   const res = await api.post(
     '/api/oauth/state',
     {
       provider,
       intent,
-      aff: aff || undefined,
+      aff: intent === 'login' ? getAffiliateCodeFromUrl() : undefined,
       scope: operation?.scope,
       ...(operation?.context ? { context: operation.context } : {}),
       registration_code: registrationCode || undefined,
