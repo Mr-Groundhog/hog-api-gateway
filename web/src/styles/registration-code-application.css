@@ -40,10 +40,10 @@
 
 .registration-application-layout {
   display: grid;
-  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(350px, 1.05fr);
   align-items: start;
-  gap: 56px;
-  max-width: 920px;
+  gap: 40px;
+  max-width: 960px;
   margin-inline: auto;
   padding: 118px 25px 70px;
 }
@@ -56,18 +56,18 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 12px;
+  padding: 8px 14px;
   border: 1px solid var(--application-border);
   border-radius: 999px;
   background: var(--application-blue-surface);
   color: var(--application-blue);
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   font-weight: 650;
 }
 
 .registration-application-eyebrow::before {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: #4099ed;
   content: '';
@@ -75,7 +75,7 @@
 
 .registration-application-intro h1 {
   margin: 23px 0 13px;
-  font-size: clamp(2.0625rem, 4.5vw, 2.5rem);
+  font-size: clamp(2.25rem, 5vw, 3rem);
   font-weight: 750;
   line-height: 1.32;
   letter-spacing: -0.03em;
@@ -93,7 +93,7 @@
 
 .registration-application-intro > p {
   color: var(--application-secondary);
-  font-size: 0.9375rem;
+  font-size: 1rem;
   line-height: 1.9;
 }
 
@@ -177,24 +177,6 @@
   color: inherit;
 }
 
-.registration-application-submit[data-slot='button'] {
-  min-height: 42px;
-  width: 100%;
-  border-radius: 11px;
-  background: linear-gradient(130deg, #2182c4, #276dca);
-  color: #fff;
-  font-weight: 650;
-  box-shadow: 0 7px 18px #398de233;
-  transition:
-    transform 0.18s,
-    filter 0.18s;
-}
-
-.registration-application-submit:not(:disabled):hover {
-  transform: translateY(-1px);
-  filter: brightness(1.05);
-}
-
 .registration-application-receipt {
   margin-top: 16px;
   border-color: color-mix(in srgb, var(--application-green) 25%, transparent);
@@ -271,7 +253,6 @@
 
 @media (min-width: 1100px) {
   .registration-application-layout {
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
     gap: 54px;
     max-width: 1120px;
   }
@@ -279,7 +260,6 @@
 
 @media (min-width: 1700px) {
   .registration-application-layout {
-    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
     gap: 64px;
     max-width: 1200px;
   }
@@ -307,8 +287,5 @@
   .registration-application-status [data-status],
   .registration-application-status [data-status='pending'] svg {
     animation: none;
-  }
-  .registration-application-submit:not(:disabled):hover {
-    transform: none;
   }
 }

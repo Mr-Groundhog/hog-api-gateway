@@ -102,7 +102,7 @@ export function ApplicationStatusForm(props: { initialLookupCode: string }) {
             />
             <Button
               type='submit'
-              className='registration-application-submit'
+              className='h-10.5 w-full'
               disabled={lookup.isPending}
             >
               {t('Check status')}

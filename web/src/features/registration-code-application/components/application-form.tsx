@@ -183,7 +183,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
             )}
             <Button
               type='submit'
-              className='registration-application-submit'
+              className='h-10.5 w-full'
               disabled={
                 submission.isPending || (isTurnstileEnabled && !turnstileToken)
               }
