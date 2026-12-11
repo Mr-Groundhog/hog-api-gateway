@@ -477,6 +477,7 @@ const (
 	MsgEmailVerificationValidity            = "email.verification.validity"
 	MsgEmailRegistrationCodeSubject         = "email.registration_code.subject"
 	MsgEmailRegistrationCodeApproved        = "email.registration_code.approved"
+	MsgEmailRegistrationCodeLabel           = "email.registration_code.label"
 	MsgEmailRegistrationCodeValue           = "email.registration_code.value"
 	MsgEmailRegistrationCodeExpiry          = "email.registration_code.expiry"
 	MsgEmailRegistrationCodeSignUp          = "email.registration_code.sign_up"
