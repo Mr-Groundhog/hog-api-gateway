@@ -147,9 +147,18 @@ export function RegistrationCodesTable() {
     globalFilterFn: (row, _columnId, filterValue) => {
       const name = String(row.getValue('name')).toLowerCase()
       const id = String(row.getValue('id'))
+      const key = String(row.getValue('key')).toLowerCase()
+      const usedUsername = String(row.getValue('used_username')).toLowerCase()
+      const usedUserId = String(row.getValue('used_user_id'))
       const searchValue = String(filterValue).toLowerCase()
 
-      return name.includes(searchValue) || id.includes(searchValue)
+      return (
+        name.includes(searchValue) ||
+        id.includes(searchValue) ||
+        key.includes(searchValue) ||
+        usedUsername.includes(searchValue) ||
+        usedUserId.includes(searchValue)
+      )
     },
     onPaginationChange,
     onGlobalFilterChange,
@@ -179,7 +188,7 @@ export function RegistrationCodesTable() {
       applyHeaderSize
       toolbarProps={{
         preActions: <RegistrationCodesPrimaryButtons />,
-        searchPlaceholder: t('Filter by name or ID...'),
+        searchPlaceholder: t('Filter by code, bound user, name, or ID...'),
         searchDebounceMs: 500,
         filters: [
           {

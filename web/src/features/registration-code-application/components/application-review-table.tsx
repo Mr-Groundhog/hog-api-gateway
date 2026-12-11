@@ -27,6 +27,7 @@ import type {
   ColumnFiltersState,
   PaginationState,
 } from '@tanstack/react-table'
+import { RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -57,25 +58,29 @@ export function ApplicationReviewTable() {
     pageSize: 10,
   })
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
+  const [globalFilter, setGlobalFilter] = useState('')
   const [selected, setSelected] = useState<RegistrationApplication | null>(null)
   const filter = columnFilters.find((item) => item.id === 'status')?.value
   const status =
     Array.isArray(filter) && typeof filter[0] === 'string'
       ? filter[0]
       : undefined
+  const keyword = globalFilter.trim()
 
   const applications = useQuery({
-    queryKey: [...applicationQueryKey, pagination, status],
+    queryKey: [...applicationQueryKey, pagination, keyword, status],
     queryFn: ({ signal }) =>
       getRegistrationApplications(
         {
           p: pagination.pageIndex + 1,
           page_size: pagination.pageSize,
+          keyword: keyword || undefined,
           status,
         },
         signal
       ),
     placeholderData: keepPreviousData,
+    meta: { errorToast: false },
   })
   const review = useMutation({
     mutationFn: (request: {
@@ -169,6 +174,13 @@ export function ApplicationReviewTable() {
       setColumnFilters(updater)
       setPagination((current) => ({ ...current, pageIndex: 0 }))
     },
+    globalFilter,
+    onGlobalFilterChange: (updater) => {
+      setGlobalFilter((current) =>
+        typeof updater === 'function' ? updater(current) : updater
+      )
+      setPagination((current) => ({ ...current, pageIndex: 0 }))
+    },
     pagination,
     onPaginationChange: setPagination,
     manualPagination: true,
@@ -198,6 +210,8 @@ export function ApplicationReviewTable() {
         emptyTitle={t('No applications found')}
         skeletonKeyPrefix='registration-code-applications'
         toolbarProps={{
+          searchPlaceholder: t('Filter by email...'),
+          searchDebounceMs: 500,
           filters: [
             {
               columnId: 'status',
@@ -209,6 +223,21 @@ export function ApplicationReviewTable() {
               singleSelect: true,
             },
           ],
+          preActions: (
+            <Button
+              variant='outline'
+              size='sm'
+              onClick={() => void applications.refetch()}
+              disabled={applications.isFetching}
+              aria-busy={applications.isFetching}
+            >
+              <RefreshCw
+                className={applications.isFetching ? 'animate-spin' : undefined}
+                aria-hidden='true'
+              />
+              {t('Refresh')}
+            </Button>
+          ),
         }}
       />
       {selected && (

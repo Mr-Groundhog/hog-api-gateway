@@ -19,6 +19,8 @@ For commercial licensing, please contact support@quantumnous.com
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { CopyButton } from '@/components/copy-button'
+import { Dialog } from '@/components/dialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -34,6 +36,7 @@ export function RegistrationCodeApplicationPage() {
   const { t } = useTranslation()
   const { status, loading } = useStatus()
   const [lookupCode, setLookupCode] = useState('')
+  const [receiptOpen, setReceiptOpen] = useState(false)
   const applicationsOpen = Boolean(
     status?.registration_code_enabled ?? status?.data?.registration_code_enabled
   )
@@ -47,7 +50,12 @@ export function RegistrationCodeApplicationPage() {
   )
   if (applicationsOpen) {
     applicationPanel = (
-      <ApplicationForm lookupCode={lookupCode} onSubmitted={setLookupCode} />
+      <ApplicationForm
+        onSubmitted={(code) => {
+          setLookupCode(code)
+          setReceiptOpen(true)
+        }}
+      />
     )
   }
   if (loading && !status)
@@ -89,6 +97,27 @@ export function RegistrationCodeApplicationPage() {
           </CardContent>
         </Card>
       </main>
+      {lookupCode && (
+        <Dialog
+          open={receiptOpen}
+          onOpenChange={setReceiptOpen}
+          title={t(
+            'Your request was received. If approved, a registration code will be sent by email.'
+          )}
+          description={t(
+            'Save your private lookup code to check the application status.'
+          )}
+          contentClassName='sm:max-w-md'
+          headerClassName='pe-8'
+        >
+          <div className='bg-muted flex items-center justify-between gap-2 rounded-md px-3 py-2'>
+            <code className='min-w-0 text-sm font-semibold break-all'>
+              {lookupCode}
+            </code>
+            <CopyButton value={lookupCode} aria-label={t('Copy lookup code')} />
+          </div>
+        </Dialog>
+      )}
     </div>
   )
 }

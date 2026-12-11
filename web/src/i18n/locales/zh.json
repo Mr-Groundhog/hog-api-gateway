@@ -3383,6 +3383,8 @@
     "Filter": "筛选",
     "Filter by API key...": "按 API 密钥筛选...",
     "Filter by channel ID": "按渠道 ID 筛选",
+    "Filter by code, bound user, name, or ID...": "按代码、绑定用户、名称或 ID 筛选...",
+    "Filter by email...": "按邮箱模糊筛选...",
     "Filter by GitHub login or ID...": "按 GitHub 登录名或 ID 筛选...",
     "Filter by group": "按分组筛选",
     "Filter by MjProxy task ID": "按 MjProxy 任务 ID 筛选",

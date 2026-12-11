@@ -18,14 +18,13 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
-import { ArrowRight, Check, Loader2 } from 'lucide-react'
+import { ArrowRight, Loader2 } from 'lucide-react'
 import { useCallback, useId, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 
-import { CopyButton } from '@/components/copy-button'
 import { Turnstile } from '@/components/turnstile'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { FieldDescription, FieldGroup } from '@/components/ui/field'
 import {
@@ -51,7 +50,6 @@ import {
 } from '../lib/validation'
 
 type ApplicationFormProps = {
-  lookupCode: string
   onSubmitted: (lookupCode: string) => void
 }
 
@@ -208,32 +206,6 @@ export function ApplicationForm(props: ApplicationFormProps) {
               submission.error,
               t('Failed to submit the application')
             )}
-          </AlertDescription>
-        </Alert>
-      )}
-      {props.lookupCode && !submission.isError && (
-        <Alert role='status' className='registration-application-receipt'>
-          <Check aria-hidden='true' />
-          <AlertTitle>
-            {t(
-              'Your request was received. If approved, a registration code will be sent by email.'
-            )}
-          </AlertTitle>
-          <AlertDescription className='gap-2'>
-            <p>
-              {t(
-                'Save your private lookup code to check the application status.'
-              )}
-            </p>
-            <div className='flex flex-wrap items-center gap-1'>
-              <code className='text-xs font-semibold break-all'>
-                {props.lookupCode}
-              </code>
-              <CopyButton
-                value={props.lookupCode}
-                aria-label={t('Copy lookup code')}
-              />
-            </div>
           </AlertDescription>
         </Alert>
       )}

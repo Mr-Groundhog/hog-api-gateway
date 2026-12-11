@@ -114,17 +114,27 @@ func TestConsumeRegistrationCode(t *testing.T) {
 	})
 }
 
-func TestSearchRegistrationCodesByKey(t *testing.T) {
+func TestSearchRegistrationCodes(t *testing.T) {
 	DB.Unscoped().Where("1 = 1").Delete(&RegistrationCode{})
 	code := insertTestRegistrationCode(t, common.RedemptionCodeStatusEnabled, 0)
 
-	codes, total, err := SearchRegistrationCodes(strings.ToUpper(code.Key), "", 0, 10)
+	codes, total, err := SearchRegistrationCodes(strings.ToUpper(code.Key[2:6]), "", 0, 10)
 	require.NoError(t, err)
-	// Key search is exact-match: the uppercase form must not match.
-	assert.Zero(t, total)
-	assert.Empty(t, codes)
+	assert.Equal(t, int64(1), total)
+	require.Len(t, codes, 1)
+	assert.Equal(t, code.Id, codes[0].Id)
 
 	codes, total, err = SearchRegistrationCodes(code.Key, "", 0, 10)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), total)
+	require.Len(t, codes, 1)
+	assert.Equal(t, code.Id, codes[0].Id)
+
+	require.NoError(t, DB.Model(&RegistrationCode{}).Where("id = ?", code.Id).Updates(map[string]any{
+		"used_user_id":  4242,
+		"used_username": "bound-user-alice",
+	}).Error)
+	codes, total, err = SearchRegistrationCodes("user-ali", "", 0, 10)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), total)
 	require.Len(t, codes, 1)

@@ -177,20 +177,6 @@
   color: inherit;
 }
 
-.registration-application-receipt {
-  margin-top: 16px;
-  border-color: color-mix(in srgb, var(--application-green) 25%, transparent);
-  border-radius: 13px;
-  background: var(--application-green-surface);
-  color: var(--application-green);
-  box-shadow: 0 8px 22px rgb(43 151 92 / 14%);
-  animation: registration-application-appear 0.35s ease-out both;
-}
-
-.registration-application-receipt [data-slot='alert-description'] {
-  color: inherit;
-}
-
 .registration-application-status {
   display: flex;
   flex-wrap: wrap;
@@ -283,7 +269,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .registration-application-receipt,
   .registration-application-status [data-status],
   .registration-application-status [data-status='pending'] svg {
     animation: none;

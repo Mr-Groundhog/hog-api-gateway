@@ -386,7 +386,7 @@ email.verification.validity: "The verification code is valid for {{.Minutes}} mi
 email.registration_code.subject: "{{.SystemName}} — Registration code"
 email.registration_code.approved: "Your application for a registration code was approved."
 email.registration_code.value: "Registration code: <strong>{{.Code}}</strong>"
-email.registration_code.expiry: "The code can be used once and expires at {{.Expiry}}."
+email.registration_code.expiry: "The code can be used once and expires at {{.Expiry}}. Please use it as soon as possible."
 email.registration_code.sign_up: "Open the registration page"
 email.password_reset.subject: "{{.SystemName}} password reset"
 email.password_reset.greeting: "Hello, you are resetting your password for {{.SystemName}}."

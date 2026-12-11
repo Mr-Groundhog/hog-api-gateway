@@ -154,11 +154,17 @@ func SearchRegistrationCodes(keyword string, status string, startIdx int, num in
 	query := tx.Model(&RegistrationCode{})
 
 	if keyword != "" {
+		keyword = strings.ToLower(strings.TrimSpace(keyword))
+		pattern := "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(keyword) + "%"
 		keyCol := registrationCodeKeyCol()
+		conditions := "LOWER(name) LIKE ? ESCAPE '!' OR LOWER(" + keyCol + ") LIKE ? ESCAPE '!' OR LOWER(used_username) LIKE ? ESCAPE '!'"
+		args := []any{pattern, pattern, pattern}
 		if id, err := strconv.Atoi(keyword); err == nil {
-			query = query.Where("id = ? OR name LIKE ? OR "+keyCol+" = ?", id, keyword+"%", keyword)
+			conditions = "id = ? OR used_user_id = ? OR " + conditions
+			args = []any{id, id, pattern, pattern, pattern}
+			query = query.Where("("+conditions+")", args...)
 		} else {
-			query = query.Where("name LIKE ? OR "+keyCol+" = ?", keyword+"%", keyword)
+			query = query.Where("("+conditions+")", args...)
 		}
 	}
 

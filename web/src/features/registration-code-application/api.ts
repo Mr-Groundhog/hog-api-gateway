@@ -83,12 +83,18 @@ export async function lookupRegistrationApplication(lookupCode: string) {
 }
 
 export async function getRegistrationApplications(
-  params: { p: number; page_size: number; status?: string },
+  params: { p: number; page_size: number; keyword?: string; status?: string },
   signal: AbortSignal
 ) {
   const { data } = await api.get<
     Response<{ items: RegistrationApplication[]; total: number }>
-  >(reviewPath, { params, signal })
+  >(reviewPath, {
+    params,
+    signal,
+    // React Query deduplicates the list without sharing aborted requests.
+    disableDuplicate: true,
+    skipErrorHandler: true,
+  })
   return getData(data)
 }
 

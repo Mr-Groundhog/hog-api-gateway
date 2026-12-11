@@ -107,7 +107,7 @@ func LookupRegistrationCodeApplication(c *gin.Context) {
 
 func ListRegistrationCodeApplications(c *gin.Context) {
 	page := common.GetPageQuery(c)
-	items, total, err := model.ListRegistrationCodeApplications(c.Request.Context(), c.Query("status"), page.GetStartIdx(), page.GetPageSize())
+	items, total, err := model.ListRegistrationCodeApplications(c.Request.Context(), c.Query("keyword"), c.Query("status"), page.GetStartIdx(), page.GetPageSize())
 	if err != nil {
 		common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("Failed to load applications"))
 		return

@@ -23,14 +23,16 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { AxiosAdapter } from 'axios'
 import { describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
 import { STATUS_QUERY_KEY } from '@/lib/status-query'
 
 import { RegistrationCodeApplicationPage } from '..'
+import { getRegistrationApplications } from '../api'
 import { ApplicationReviewTable } from '../components/application-review-table'
 
 async function renderApplicationPage(registrationCodeEnabled: boolean) {
@@ -57,6 +59,17 @@ async function renderApplicationPage(registrationCodeEnabled: boolean) {
   )
 }
 
+function renderApplicationReviewTable() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  render(
+    <QueryClientProvider client={client}>
+      <ApplicationReviewTable />
+    </QueryClientProvider>
+  )
+}
+
 describe('Registration code application', () => {
   it('keeps application lookup available when submissions are closed', async () => {
     const user = userEvent.setup()
@@ -77,7 +90,7 @@ describe('Registration code application', () => {
     ).toBeInTheDocument()
   })
 
-  it('submits the form and looks up the real status using the private receipt', async () => {
+  it('opens the receipt dialog on submission and uses the private code for lookup', async () => {
     const user = userEvent.setup()
     const lookupCode = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
     const post = vi
@@ -103,7 +116,16 @@ describe('Registration code application', () => {
       '  Comparing model outputs  '
     )
     await user.click(submit)
-    expect(await screen.findByText(lookupCode)).toBeVisible()
+    const receipt = await screen.findByRole('dialog', {
+      name: 'Your request was received. If approved, a registration code will be sent by email.',
+    })
+    expect(receipt).toHaveAccessibleDescription(
+      'Save your private lookup code to check the application status.'
+    )
+    expect(within(receipt).getByText(lookupCode)).toBeVisible()
+    expect(
+      within(receipt).getByRole('button', { name: 'Copy lookup code' })
+    ).toBeEnabled()
     expect(post).toHaveBeenNthCalledWith(
       1,
       '/api/registration-code/application',
@@ -114,6 +136,9 @@ describe('Registration code application', () => {
       expect.objectContaining({ skipAuthRefresh: true })
     )
 
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(receipt).not.toBeInTheDocument())
+    expect(screen.queryByText(lookupCode)).not.toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: 'Application lookup' }))
     expect(screen.getByRole('textbox', { name: 'Lookup code' })).toHaveValue(
       lookupCode
@@ -160,6 +185,91 @@ describe('Registration code application', () => {
     expect(screen.getByText('Remaining characters (1)')).toBeVisible()
   })
 
+  it('sends a new review list request when a previous request was canceled', async () => {
+    const originalAdapter = api.defaults.adapter
+    const page = { items: [], total: 0 }
+    const adapter = vi.fn<AxiosAdapter>(async (config) => ({
+      config,
+      data: { success: true, data: page },
+      headers: {},
+      status: 200,
+      statusText: 'OK',
+    }))
+    api.defaults.adapter = adapter
+
+    try {
+      const params = { p: 1, page_size: 10 }
+      const previous = new AbortController()
+      const canceled = getRegistrationApplications(params, previous.signal)
+      previous.abort()
+      const reloaded = getRegistrationApplications(
+        params,
+        new AbortController().signal
+      )
+
+      const [abortedResult, reloadedResult] = await Promise.allSettled([
+        canceled,
+        reloaded,
+      ])
+      expect(abortedResult).toMatchObject({
+        status: 'rejected',
+        reason: { code: 'ERR_CANCELED' },
+      })
+      expect(reloadedResult).toEqual({ status: 'fulfilled', value: page })
+      expect(adapter).toHaveBeenCalledOnce()
+    } finally {
+      api.defaults.adapter = originalAdapter
+    }
+  })
+
+  it('refreshes the current application list', async () => {
+    const user = userEvent.setup()
+    const page = { items: [], total: 0 }
+    const get = vi.spyOn(api, 'get').mockResolvedValue({
+      data: { success: true, data: page },
+    })
+    renderApplicationReviewTable()
+
+    const refresh = await screen.findByRole('button', { name: 'Refresh' })
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1))
+    await user.click(refresh)
+
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2))
+    expect(get).toHaveBeenLastCalledWith(
+      '/api/registration-code/applications',
+      expect.objectContaining({
+        params: expect.objectContaining({
+          p: 1,
+          page_size: 10,
+        }),
+      })
+    )
+  })
+
+  it('filters applications by the entered email keyword', async () => {
+    const user = userEvent.setup()
+    const page = { items: [], total: 0 }
+    const get = vi.spyOn(api, 'get').mockResolvedValue({
+      data: { success: true, data: page },
+    })
+    renderApplicationReviewTable()
+
+    const search = await screen.findByPlaceholderText('Filter by email...')
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1))
+    await user.type(search, 'rst@ex')
+
+    await waitFor(
+      () =>
+        expect(get).toHaveBeenLastCalledWith(
+          '/api/registration-code/applications',
+          expect.objectContaining({
+            params: expect.objectContaining({ keyword: 'rst@ex' }),
+          })
+        ),
+      { timeout: 2000 }
+    )
+  })
+
   it('renders reasons as text in the review dialog and allows resending after a mail failure', async () => {
     const user = userEvent.setup()
     const purpose = '<strong>Evaluate the API for a course</strong>'
@@ -179,14 +289,7 @@ describe('Registration code application', () => {
     const post = vi
       .spyOn(api, 'post')
       .mockResolvedValue({ data: { success: true, data: { status: 'sent' } } })
-    const client = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    })
-    render(
-      <QueryClientProvider client={client}>
-        <ApplicationReviewTable />
-      </QueryClientProvider>
-    )
+    renderApplicationReviewTable()
 
     const [details] = await screen.findAllByRole('button', {
       name: 'View details',

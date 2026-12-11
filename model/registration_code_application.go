@@ -7,7 +7,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/QuantumNous/new-api/common"
 	"gorm.io/gorm"
@@ -174,8 +176,13 @@ func LookupRegistrationCodeApplication(ctx context.Context, lookupCode string, n
 	}
 }
 
-func ListRegistrationCodeApplications(ctx context.Context, status string, start, count int) ([]RegistrationCodeApplication, int64, error) {
+func ListRegistrationCodeApplications(ctx context.Context, keyword, status string, start, count int) ([]RegistrationCodeApplication, int64, error) {
 	query := DB.WithContext(ctx).Model(&RegistrationCodeApplication{})
+	keyword = strings.ToLower(strings.TrimSpace(keyword))
+	if keyword != "" {
+		escaped := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(keyword)
+		query = query.Where("LOWER(email) LIKE ? ESCAPE '!'", "%"+escaped+"%")
+	}
 	if slices.Contains([]string{RegistrationApplicationPending, RegistrationApplicationRejected, RegistrationApplicationSending, RegistrationApplicationSendFailed, RegistrationApplicationSent}, status) {
 		query = query.Where("status = ?", status)
 	}
@@ -254,8 +261,14 @@ func BeginRegistrationCodeApplicationDelivery(ctx context.Context, id string, re
 			}
 			return nil
 		}
+		codeName := "注册码申请(" + application.Email + ")"
+		if utf8.RuneCountInString(codeName) > common.MaxRedemptionNameLength {
+			emailRunes := []rune(application.Email)
+			maxEmailRunes := common.MaxRedemptionNameLength - utf8.RuneCountInString("注册码申请()") - 1
+			codeName = "注册码申请(" + string(emailRunes[:maxEmailRunes]) + "…)"
+		}
 		code = RegistrationCode{
-			UserId: reviewer, Name: "Registration application", Status: common.RedemptionCodeStatusEnabled,
+			UserId: reviewer, Name: codeName, Status: common.RedemptionCodeStatusEnabled,
 			CreatedTime: now.Unix(), ExpiredTime: now.Add(RegistrationApplicationCodeLifetime).Unix(),
 		}
 		if err := CreateRegistrationCode(tx, &code); err != nil {
