@@ -66,9 +66,6 @@ const registrationCodeEmailTemplate = `<!doctype html>
                   </td>
                 </tr>
               </table>
-              <p style="margin:16px 0 0;color:#8a8175;font-size:11px;line-height:1.6;word-break:break-all;">
-                <a href="{{SIGN_UP_URL}}" style="color:#8a8175;text-decoration:underline;">{{SIGN_UP_URL}}</a>
-              </p>
             </td>
           </tr>
           <tr>
