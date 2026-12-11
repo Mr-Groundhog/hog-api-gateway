@@ -82,27 +82,16 @@ func AddRegistrationCode(c *gin.Context) {
 	}
 	var keys []string
 	for i := 0; i < code.Count; i++ {
-		key, err := model.GenerateUniqueRegistrationCodeKey()
-		if err != nil {
-			common.SysError("failed to generate registration code: " + err.Error())
-			c.JSON(http.StatusOK, gin.H{
-				"success": false,
-				"message": i18n.T(c, i18n.MsgRegistrationCodeCreateFailed),
-				"data":    keys,
-			})
-			return
-		}
 		cleanCode := model.RegistrationCode{
 			UserId:      c.GetInt("id"),
 			Name:        code.Name,
-			Key:         key,
 			Status:      common.RedemptionCodeStatusEnabled,
 			CreatedTime: common.GetTimestamp(),
 			ExpiredTime: code.ExpiredTime,
 		}
-		err = cleanCode.Insert()
+		err = model.CreateRegistrationCode(nil, &cleanCode)
 		if err != nil {
-			common.SysError("failed to insert registration code: " + err.Error())
+			common.SysError("failed to create registration code")
 			c.JSON(http.StatusOK, gin.H{
 				"success": false,
 				"message": i18n.T(c, i18n.MsgRegistrationCodeCreateFailed),
@@ -110,7 +99,7 @@ func AddRegistrationCode(c *gin.Context) {
 			})
 			return
 		}
-		keys = append(keys, key)
+		keys = append(keys, cleanCode.Key)
 	}
 	recordManageAudit(c, "registration_code.create", map[string]interface{}{
 		"name":         code.Name,

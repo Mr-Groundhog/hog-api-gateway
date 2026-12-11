@@ -1,0 +1,314 @@
+.registration-application {
+  --application-ink: #172536;
+  --application-secondary: #586b7e;
+  --application-surface: #fff;
+  --application-border: #e6ecf2;
+  --application-blue: #2167a5;
+  --application-blue-surface: #f1f8ff;
+  --application-tab-surface: #f3f6f9;
+  --application-amber: #745522;
+  --application-amber-surface: #fff9ee;
+  --application-green: #206a48;
+  --application-green-surface: #effbf4;
+  --application-red: #a93f39;
+  --application-red-surface: #fff4f3;
+  min-height: 100svh;
+  color: var(--application-ink);
+  background:
+    radial-gradient(ellipse at 86% 8%, #eaf6ff, transparent 31%),
+    linear-gradient(180deg, #f8fbff, #fff 72%);
+}
+
+.dark .registration-application {
+  --application-ink: #edf4fc;
+  --application-secondary: #a7b4c4;
+  --application-surface: #151d2b;
+  --application-border: #2c3b51;
+  --application-blue: #9ed2ff;
+  --application-blue-surface: #162b42;
+  --application-tab-surface: #0f1725;
+  --application-amber: #f4cf8a;
+  --application-amber-surface: #302719;
+  --application-green: #a0eac2;
+  --application-green-surface: #132c24;
+  --application-red: #ffc1ba;
+  --application-red-surface: #382329;
+  background:
+    radial-gradient(ellipse at 86% 8%, #142d48, transparent 35%),
+    linear-gradient(180deg, #101927, #0e1420 72%);
+}
+
+.registration-application-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 56px;
+  max-width: 920px;
+  margin-inline: auto;
+  padding: 118px 25px 70px;
+}
+
+.registration-application-intro {
+  padding: 24px 4px;
+}
+
+.registration-application-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--application-border);
+  border-radius: 999px;
+  background: var(--application-blue-surface);
+  color: var(--application-blue);
+  font-size: 0.6875rem;
+  font-weight: 650;
+}
+
+.registration-application-eyebrow::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4099ed;
+  content: '';
+}
+
+.registration-application-intro h1 {
+  margin: 23px 0 13px;
+  font-size: clamp(2.0625rem, 4.5vw, 2.5rem);
+  font-weight: 750;
+  line-height: 1.32;
+  letter-spacing: -0.03em;
+}
+
+.registration-application-intro h1 span {
+  background: linear-gradient(90deg, #2279cf, #8051d6);
+  background-clip: text;
+  color: transparent;
+}
+
+.dark .registration-application-intro h1 span {
+  background-image: linear-gradient(90deg, #64b5ff, #b996fb);
+}
+
+.registration-application-intro > p {
+  color: var(--application-secondary);
+  font-size: 0.9375rem;
+  line-height: 1.9;
+}
+
+.registration-application-card {
+  gap: 0;
+  padding: 25px;
+  border: 1px solid var(--application-border);
+  border-radius: 20px;
+  background: var(--application-surface);
+  color: var(--application-ink);
+  box-shadow: 0 20px 60px rgb(32 58 91 / 9%);
+}
+
+.registration-application-tabs[data-slot='tabs-list'] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  width: 100%;
+  height: auto;
+  margin-bottom: 14px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--application-tab-surface);
+}
+
+.registration-application-tabs [data-slot='tabs-trigger'] {
+  min-height: 38px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  color: var(--application-secondary);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  white-space: normal;
+}
+
+.registration-application-tabs [data-active] {
+  background: var(--application-surface);
+  color: var(--application-blue);
+  box-shadow: 0 2px 7px #1b344110;
+}
+
+.registration-application-form-title {
+  margin-bottom: 5px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.registration-application-form-description {
+  margin-bottom: 20px;
+  color: var(--application-secondary);
+  font-size: 0.75rem;
+}
+
+.registration-application-card [data-slot='form-label'] {
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.registration-application-card [data-slot='form-label'] span {
+  color: var(--application-red);
+}
+
+.registration-application-card input {
+  min-height: 42px;
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+
+.registration-application-review-tip {
+  padding: 10px 12px;
+  border: 1px solid
+    color-mix(in srgb, var(--application-amber) 22%, transparent);
+  border-radius: 9px;
+  background: var(--application-amber-surface);
+  color: var(--application-amber);
+  font-size: 0.75rem;
+  line-height: 1.65;
+}
+
+.registration-application-review-tip [data-slot='alert-description'] {
+  color: inherit;
+}
+
+.registration-application-submit[data-slot='button'] {
+  min-height: 42px;
+  width: 100%;
+  border-radius: 11px;
+  background: linear-gradient(130deg, #2182c4, #276dca);
+  color: #fff;
+  font-weight: 650;
+  box-shadow: 0 7px 18px #398de233;
+  transition:
+    transform 0.18s,
+    filter 0.18s;
+}
+
+.registration-application-submit:not(:disabled):hover {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+}
+
+.registration-application-receipt {
+  margin-top: 16px;
+  border-color: color-mix(in srgb, var(--application-green) 25%, transparent);
+  border-radius: 13px;
+  background: var(--application-green-surface);
+  color: var(--application-green);
+  box-shadow: 0 8px 22px rgb(43 151 92 / 14%);
+  animation: registration-application-appear 0.35s ease-out both;
+}
+
+.registration-application-receipt [data-slot='alert-description'] {
+  color: inherit;
+}
+
+.registration-application-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 72px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--application-border);
+  border-radius: 12px;
+  background: var(--application-surface);
+  color: var(--application-secondary);
+  font-size: 0.6875rem;
+}
+
+.registration-application-status [data-status] {
+  height: auto;
+  gap: 8px;
+  padding: 7px 13px;
+  border: 1px solid var(--application-border);
+  border-radius: 10px;
+  background: var(--application-blue-surface);
+  color: var(--application-blue);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  animation: registration-application-appear 0.32s ease-out both;
+}
+
+.registration-application-status [data-status='pending'] svg {
+  animation: registration-application-spin 0.9s linear infinite;
+}
+
+.registration-application-status [data-status='approved'] {
+  background: var(--application-green-surface);
+  color: var(--application-green);
+}
+
+.registration-application-status [data-status='rejected'] {
+  background: var(--application-red-surface);
+  color: var(--application-red);
+}
+
+@keyframes registration-application-appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes registration-application-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (min-width: 1100px) {
+  .registration-application-layout {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 54px;
+    max-width: 1120px;
+  }
+}
+
+@media (min-width: 1700px) {
+  .registration-application-layout {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    gap: 64px;
+    max-width: 1200px;
+  }
+}
+
+@media (max-width: 760px) {
+  .registration-application-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    padding: 90px 18px 48px;
+  }
+  .registration-application-intro {
+    padding: 8px 3px;
+  }
+  .registration-application-intro h1 {
+    margin: 16px 0 9px;
+  }
+  .registration-application-card {
+    padding: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .registration-application-receipt,
+  .registration-application-status [data-status],
+  .registration-application-status [data-status='pending'] svg {
+    animation: none;
+  }
+  .registration-application-submit:not(:disabled):hover {
+    transform: none;
+  }
+}

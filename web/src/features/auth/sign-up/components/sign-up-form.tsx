@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { Check, Loader2, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
@@ -478,39 +479,50 @@ export function SignUpForm({
                 }
               >
                 <FormLabel>{t('Registration code')}</FormLabel>
-                <InputGroup>
-                  <FormControl describedBy='registration-code-status'>
-                    <InputGroupInput
-                      placeholder={t('Enter the registration code')}
-                      required
-                      {...field}
-                      aria-invalid={
-                        regCodeCheck === 'invalid' || regCodeCheck === 'error'
-                      }
-                    />
-                  </FormControl>
-                  <InputGroupAddon align='inline-end'>
-                    {regCodeCheck === 'valid' && (
-                      <Check
-                        aria-hidden='true'
-                        className='size-4 text-emerald-600'
+                <div className='flex items-end gap-2'>
+                  <InputGroup className='min-w-0 flex-1'>
+                    <FormControl describedBy='registration-code-status'>
+                      <InputGroupInput
+                        placeholder={t('Enter the registration code')}
+                        required
+                        {...field}
+                        aria-invalid={
+                          regCodeCheck === 'invalid' || regCodeCheck === 'error'
+                        }
                       />
-                    )}
-                    {(regCodeCheck === 'invalid' ||
-                      regCodeCheck === 'error') && (
-                      <X
-                        aria-hidden='true'
-                        className='text-destructive size-4'
-                      />
-                    )}
-                    {regCodeCheck === 'checking' && (
-                      <Loader2
-                        aria-hidden='true'
-                        className='text-muted-foreground size-4 animate-spin'
-                      />
-                    )}
-                  </InputGroupAddon>
-                </InputGroup>
+                    </FormControl>
+                    <InputGroupAddon align='inline-end'>
+                      {regCodeCheck === 'valid' && (
+                        <Check
+                          aria-hidden='true'
+                          className='size-4 text-emerald-600'
+                        />
+                      )}
+                      {(regCodeCheck === 'invalid' ||
+                        regCodeCheck === 'error') && (
+                        <X
+                          aria-hidden='true'
+                          className='text-destructive size-4'
+                        />
+                      )}
+                      {regCodeCheck === 'checking' && (
+                        <Loader2
+                          aria-hidden='true'
+                          className='text-muted-foreground size-4 animate-spin'
+                        />
+                      )}
+                    </InputGroupAddon>
+                  </InputGroup>
+                  {registrationEnabled && (
+                    <Button
+                      variant='outline'
+                      nativeButton={false}
+                      render={<Link to='/registration-code/apply' />}
+                    >
+                      {t('Apply for a registration code')}
+                    </Button>
+                  )}
+                </div>
                 <p
                   id='registration-code-status'
                   role='status'

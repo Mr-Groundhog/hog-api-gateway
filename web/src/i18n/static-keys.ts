@@ -19,6 +19,12 @@ For commercial licensing, please contact support@quantumnous.com
 // Static translation keys that don't get picked up by the t('...') regex.
 // These cover dynamic labels (e.g. constants, configs) that are passed into t at runtime.
 export const STATIC_I18N_KEYS = [
+  // Errors returned by the registration application endpoints.
+  'Registration code application not found',
+  'This application has already been processed',
+  'This registration code can no longer be sent',
+  "We couldn't find an application for this lookup code.",
+  'You can submit up to two requests in 24 hours. Please try again later.',
   'AI sampling verdict',
   'Registration bonus exceeds the wallet quota limit',
   'Inviter is unavailable or invitation bonus exceeds the wallet quota limit',

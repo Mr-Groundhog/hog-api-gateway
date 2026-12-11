@@ -77,13 +77,17 @@ func registrationCodeKeyCol() string {
 
 // GenerateUniqueRegistrationCodeKey 生成随机 8 字符注册码，并在撞到唯一索引时重试。
 func GenerateUniqueRegistrationCodeKey() (string, error) {
+	return generateUniqueRegistrationCodeKey(DB)
+}
+
+func generateUniqueRegistrationCodeKey(db *gorm.DB) (string, error) {
 	for i := 0; i < 5; i++ {
 		key, err := generateRegistrationCodeKey()
 		if err != nil {
 			return "", err
 		}
 		var count int64
-		if err := DB.Model(&RegistrationCode{}).Where(registrationCodeKeyCol()+" = ?", key).Count(&count).Error; err != nil {
+		if err := db.Unscoped().Model(&RegistrationCode{}).Where(registrationCodeKeyCol()+" = ?", key).Count(&count).Error; err != nil {
 			return "", err
 		}
 		if count == 0 {
@@ -91,6 +95,19 @@ func GenerateUniqueRegistrationCodeKey() (string, error) {
 		}
 	}
 	return "", ErrRegistrationCodeGenerateFailed
+}
+
+// CreateRegistrationCode generates and persists a code, optionally as part of an approval transaction.
+func CreateRegistrationCode(db *gorm.DB, code *RegistrationCode) error {
+	if db == nil {
+		db = DB
+	}
+	key, err := generateUniqueRegistrationCodeKey(db)
+	if err != nil {
+		return err
+	}
+	code.Key = key
+	return db.Create(code).Error
 }
 
 func GetAllRegistrationCodes(startIdx int, num int) (codes []*RegistrationCode, total int64, err error) {

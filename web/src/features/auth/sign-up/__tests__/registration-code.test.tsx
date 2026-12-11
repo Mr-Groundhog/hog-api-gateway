@@ -122,6 +122,18 @@ afterEach(() => {
 })
 
 describe('registration code gates account creation', () => {
+  it('makes the application link available from the registration code field', async () => {
+    const user = userEvent.setup()
+    await renderSignUp()
+
+    await user.click(screen.getByRole('textbox', { name: 'Registration code' }))
+    await user.tab()
+
+    const applyLink = screen.getByText('Apply for a registration code')
+    expect(applyLink).toHaveFocus()
+    expect(applyLink).toHaveAttribute('href', '/registration-code/apply')
+  })
+
   it('requires a code and disables account creation and every OAuth provider while empty', async () => {
     await renderSignUp()
     expect(

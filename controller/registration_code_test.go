@@ -246,6 +246,34 @@ func TestRegistrationSwitchPersistence(t *testing.T) {
 	}
 }
 
+func TestRegistrationCodeApplicationValidation(t *testing.T) {
+	previous := common.RegistrationCodeEnabled
+	t.Cleanup(func() { common.RegistrationCodeEnabled = previous })
+	for _, tc := range []struct {
+		name, email, purpose string
+		open                 bool
+		status               int
+	}{
+		{"switch closed", "apply@example.com", "research", false, http.StatusForbidden},
+		{"multiple recipients", "apply@example.com;other@example.com", "research", true, http.StatusBadRequest},
+		{"empty reason", "apply@example.com", " \t\n", true, http.StatusBadRequest},
+		{"reason too long", "apply@example.com", strings.Repeat("申", 501), true, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			common.RegistrationCodeEnabled = tc.open
+			body, err := common.Marshal(map[string]string{"email": tc.email, "purpose": tc.purpose})
+			require.NoError(t, err)
+			recorder := httptest.NewRecorder()
+			ctx, _ := gin.CreateTestContext(recorder)
+			ctx.Request = httptest.NewRequest(http.MethodPost, "/api/registration-code/application", strings.NewReader(string(body)))
+			ctx.Request.Header.Set("Content-Type", gin.MIMEJSON)
+			SubmitRegistrationCodeApplication(ctx)
+			assert.Equal(t, tc.status, recorder.Code)
+			assert.NotContains(t, recorder.Body.String(), "lookup_code")
+		})
+	}
+}
+
 func TestRegistrationCodeAwardsOnlyOneRegistration(t *testing.T) {
 	for _, kind := range []string{"builtin", "custom", "password"} {
 		t.Run(kind, func(t *testing.T) {

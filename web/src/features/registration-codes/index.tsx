@@ -16,16 +16,32 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useTranslation } from 'react-i18next'
+
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { ApplicationReviewTable } from '@/features/registration-code-application/components/application-review-table'
+
 import { RegistrationCodesDialogs } from './components/registration-codes-dialogs'
 import { RegistrationCodesProvider } from './components/registration-codes-provider'
 import { RegistrationCodesTable } from './components/registration-codes-table'
 
 export function RegistrationCodes() {
+  const { t } = useTranslation()
   return (
-    <RegistrationCodesProvider>
-      <RegistrationCodesTable />
-
-      <RegistrationCodesDialogs />
-    </RegistrationCodesProvider>
+    <Tabs defaultValue='codes' className='h-full min-h-0'>
+      <TabsList aria-label={t('Registration Codes')} variant='line'>
+        <TabsTrigger value='codes'>{t('Registration Codes')}</TabsTrigger>
+        <TabsTrigger value='applications'>{t('Review applications')}</TabsTrigger>
+      </TabsList>
+      <TabsContent value='codes' className='min-h-0 flex-1'>
+        <RegistrationCodesProvider>
+          <RegistrationCodesTable />
+          <RegistrationCodesDialogs />
+        </RegistrationCodesProvider>
+      </TabsContent>
+      <TabsContent value='applications' className='min-h-0 flex-1'>
+        <ApplicationReviewTable />
+      </TabsContent>
+    </Tabs>
   )
 }

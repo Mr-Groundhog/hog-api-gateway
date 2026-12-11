@@ -69,6 +69,8 @@ func SetApiRouter(router *gin.Engine) {
 			lotteryAdminRoute.DELETE("/:id", controller.DeleteLotteryPrize)
 		}
 		apiRouter.GET("/verification", middleware.EmailVerificationRateLimit(), middleware.TurnstileCheck(), controller.SendEmailVerification)
+		apiRouter.POST("/registration-code/application", middleware.DisableCache(), middleware.CriticalRateLimit(), anonymousRequestBodyLimit, middleware.TurnstileCheck(), controller.SubmitRegistrationCodeApplication)
+		apiRouter.POST("/registration-code/application/status", middleware.DisableCache(), middleware.CriticalRateLimit(), anonymousRequestBodyLimit, controller.LookupRegistrationCodeApplication)
 		apiRouter.GET("/reset_password", middleware.CriticalRateLimit(), middleware.TurnstileCheck(), controller.SendPasswordResetEmail)
 		apiRouter.POST("/user/reset", middleware.CriticalRateLimit(), anonymousRequestBodyLimit, controller.ResetPassword)
 		// OAuth routes - specific routes must come before :provider wildcard
@@ -406,6 +408,8 @@ func SetApiRouter(router *gin.Engine) {
 		{
 			registrationCodeRoute.GET("/", controller.GetAllRegistrationCodes)
 			registrationCodeRoute.GET("/search", controller.SearchRegistrationCodes)
+			registrationCodeRoute.GET("/applications", middleware.DisableCache(), controller.ListRegistrationCodeApplications)
+			registrationCodeRoute.POST("/applications/:id/:action", middleware.DisableCache(), controller.ReviewRegistrationCodeApplication)
 			registrationCodeRoute.GET("/:id", controller.GetRegistrationCode)
 			registrationCodeRoute.POST("/", controller.AddRegistrationCode)
 			registrationCodeRoute.PUT("/", controller.UpdateRegistrationCode)
