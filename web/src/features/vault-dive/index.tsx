@@ -19,7 +19,6 @@ import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout/components/section-page-layout'
 import { Button } from '@/components/ui/button'
-import { DailyGameStartDialog } from '@/features/games/components/daily-game-start-dialog'
 import { GameBreadcrumb } from '@/features/games/components/game-breadcrumb'
 import { GameLeaderboard } from '@/features/games/components/game-leaderboard'
 import { fitGameBoard } from '@/features/games/layout'
@@ -44,7 +43,6 @@ export function VaultDive() {
   const game = useVaultDiveGame()
   const viewportRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 900, height: 600 })
-  const [confirmOpen, setConfirmOpen] = useState(false)
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current
@@ -257,7 +255,7 @@ export function VaultDive() {
                         starting={game.starting}
                         rewardAmount={game.rewardAmount}
                         compact={compact}
-                        onRequestStart={() => setConfirmOpen(true)}
+                        onRequestStart={game.start}
                         onRetry={game.retry}
                       />
                     )}
@@ -276,7 +274,7 @@ export function VaultDive() {
                   </span>
                   <span className='truncate'>
                     {t(
-                      'Elevators open for the final 5 seconds of each layer. Escape early or descend automatically.'
+                      'Treasure keeps appearing. Elevators open for the final 5 seconds of each layer; be inside when the countdown ends to descend. Missing it costs one heart.'
                     )}
                   </span>
                   <span className='truncate'>
@@ -289,15 +287,6 @@ export function VaultDive() {
           </div>
         </SectionPageLayout.Content>
       </SectionPageLayout>
-      <DailyGameStartDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        loading={game.starting}
-        onConfirm={() => {
-          setConfirmOpen(false)
-          game.start()
-        }}
-      />
     </>
   )
 }

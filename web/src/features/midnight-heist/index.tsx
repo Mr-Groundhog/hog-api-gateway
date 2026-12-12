@@ -22,7 +22,6 @@ import { ErrorState } from '@/components/error-state'
 import { SectionPageLayout } from '@/components/layout/components/section-page-layout'
 import { LoadingState } from '@/components/loading-state'
 import { Button } from '@/components/ui/button'
-import { DailyGameStartDialog } from '@/features/games/components/daily-game-start-dialog'
 import { GameBreadcrumb } from '@/features/games/components/game-breadcrumb'
 import { GameLeaderboard } from '@/features/games/components/game-leaderboard'
 import { fitGameBoard } from '@/features/games/layout'
@@ -41,7 +40,6 @@ export function CoinCaptureOperation() {
   const game = useHeistGame()
   const viewportRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 900, height: 600 })
-  const [confirmOpen, setConfirmOpen] = useState(false)
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current
@@ -309,7 +307,7 @@ export function CoinCaptureOperation() {
                                       disabled={
                                         !game.available || game.starting
                                       }
-                                      onClick={() => setConfirmOpen(true)}
+                                      onClick={game.start}
                                     >
                                       {game.starting
                                         ? t('Starting...')
@@ -370,15 +368,6 @@ export function CoinCaptureOperation() {
           </div>
         </SectionPageLayout.Content>
       </SectionPageLayout>
-      <DailyGameStartDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        loading={game.starting}
-        onConfirm={() => {
-          setConfirmOpen(false)
-          game.start()
-        }}
-      />
     </>
   )
 }

@@ -1,10 +1,11 @@
 package vaultdive
 
 import (
-	"crypto/rand"
+	cryptorand "crypto/rand"
 	"encoding/binary"
 	"errors"
 	"math"
+	mathrand "math/rand/v2"
 
 	"github.com/QuantumNous/new-api/pkg/gamecore"
 )
@@ -12,18 +13,27 @@ import (
 const (
 	Width            = 900
 	Height           = 540
-	DurationMS       = 60_000
+	DurationMS       = 50_000
 	StepMS           = 20
-	LayerDurationMS  = 20_000
 	LayerCount       = 3
+	Layer2StartMS    = 17_000
+	Layer3StartMS    = 34_000
 	ElevatorOpenMS   = 5_000
 	MaxScore         = 9999
+	maxLootScore     = 8_000
 	MaxMovements     = DurationMS / StepMS
 	PlayerRadius     = 12
 	PlayerSpeed      = 480
-	StartingHearts   = 3
+	StartingHearts   = 2
 	HitInvulnerable  = 1.2
-	ElevatorOpenAtMS = 15_000
+	ShieldDuration   = 8.0
+	MagnetDuration   = 6.0
+	SpeedDuration    = 6.0
+	SpeedBoost       = 1.6
+	MagnetRadius     = 140.0
+	MagnetPull       = 260.0
+	LootsPerLayer    = 18
+	InitialLootCount = 6
 )
 
 type Player struct {
@@ -41,6 +51,17 @@ type Loot struct {
 	R         float64 `json:"r"`
 	Value     int     `json:"value"`
 	Phase     float64 `json:"phase"`
+	SpawnAtMS int64   `json:"spawnAtMs"`
+	Collected bool    `json:"collected"`
+}
+
+type Item struct {
+	X         float64 `json:"x"`
+	Y         float64 `json:"y"`
+	R         float64 `json:"r"`
+	Type      string  `json:"type"`
+	Phase     float64 `json:"phase"`
+	SpawnAtMS int64   `json:"spawnAtMs"`
 	Collected bool    `json:"collected"`
 }
 
@@ -73,6 +94,7 @@ type Elevator struct {
 
 type Layer struct {
 	Loots    []Loot   `json:"loots"`
+	Items    []Item   `json:"items"`
 	Patrols  []Patrol `json:"patrols"`
 	Lasers   []Laser  `json:"lasers"`
 	Elevator Elevator `json:"elevator"`
@@ -89,6 +111,9 @@ type Game struct {
 	ElapsedMS    int64   `json:"elapsedMs"`
 	Score        int     `json:"score"`
 	Hearts       int     `json:"hearts"`
+	ShieldT      float64 `json:"shieldT"`
+	MagnetT      float64 `json:"magnetT"`
+	SpeedT       float64 `json:"speedT"`
 	Finished     bool    `json:"finished"`
 	Outcome      string  `json:"outcome"`
 	Notice       string  `json:"notice"`
@@ -98,14 +123,18 @@ type Game struct {
 
 func NewGame() *Game {
 	var data [4]byte
-	_, _ = rand.Read(data[:])
+	_, _ = cryptorand.Read(data[:])
 	return NewGameWithSeed(binary.BigEndian.Uint32(data[:]))
 }
 
 func NewGameWithSeed(seed uint32) *Game {
+	random := mathrand.New(mathrand.NewPCG(uint64(seed), uint64(seed)^0x9e3779b97f4a7c15))
 	layers := make([]Layer, 0, LayerCount)
 	for layer := 1; layer <= LayerCount; layer++ {
 		template := baseLayer(layer)
+		scheduleLootSpawns(&template, layer, random)
+		scheduleItemSpawns(&template, layer)
+		randomizeLootValues(&template, layer, random.IntN)
 		if seed&(1<<uint(layer-1)) != 0 {
 			template = mirrorLayer(template)
 		}
@@ -120,6 +149,90 @@ func NewGameWithSeed(seed uint32) *Game {
 	return game
 }
 
+func randomizeLootValues(layer *Layer, layerIndex int, roll func(int) int) {
+	minimum, budget := 36, 1_000
+	switch layerIndex {
+	case 2:
+		minimum, budget = 80, 2_400
+	case 3:
+		minimum, budget = 120, 4_600
+	}
+	const baseUnit = 2
+	units := budget / int(baseUnit*layerMultiplier(layerIndex))
+	count := len(layer.Loots)
+	for index := range layer.Loots {
+		maximum := baseUnit * (units / count)
+		if index < units%count {
+			maximum += baseUnit
+		}
+		layer.Loots[index].Value = minimum + roll(maximum-minimum+1)
+	}
+}
+
+func scheduleLootSpawns(layer *Layer, layerIndex int, random *mathrand.Rand) {
+	extraCount := LootsPerLayer - len(layer.Loots)
+	if extraCount <= 0 {
+		return
+	}
+	const columns = 3
+	rows := (extraCount + columns - 1) / columns
+	cellWidth := float64(Width-144) / float64(columns)
+	cellHeight := float64(Height-144) / float64(rows)
+	for index := range extraCount {
+		column := index % columns
+		row := index / columns
+		x := 72 + (float64(column)+0.2+0.6*random.Float64())*cellWidth
+		y := 72 + (float64(row)+0.2+0.6*random.Float64())*cellHeight
+		elevator := layer.Elevator
+		if math.Hypot(x-layer.StartX, y-layer.StartY) < 90 ||
+			(x > elevator.X-60 && x < elevator.X+elevator.W+60 &&
+				y > elevator.Y-60 && y < elevator.Y+elevator.H+60) {
+			x = 72 + (float64(column)+0.8)*cellWidth
+			y = 72 + (float64(row)+0.8)*cellHeight
+		}
+		layer.Loots = append(layer.Loots, Loot{
+			X:     x,
+			Y:     y,
+			R:     float64(12 + random.IntN(4)),
+			Phase: random.Float64() * math.Pi * 2,
+		})
+	}
+
+	random.Shuffle(len(layer.Loots), func(first, second int) {
+		layer.Loots[first], layer.Loots[second] = layer.Loots[second], layer.Loots[first]
+	})
+	layerStartMS, layerEndMS := layerBounds(layerIndex)
+	intervals := int64(len(layer.Loots) - InitialLootCount + 1)
+	for index := range layer.Loots {
+		slot := int64(max(0, index-InitialLootCount+1))
+		offset := (layerEndMS - layerStartMS) * slot / intervals
+		layer.Loots[index].SpawnAtMS = layerStartMS + offset/StepMS*StepMS
+	}
+}
+
+func scheduleItemSpawns(layer *Layer, layerIndex int) {
+	if len(layer.Items) == 0 {
+		return
+	}
+	layerStartMS, layerEndMS := layerBounds(layerIndex)
+	span := layerEndMS - layerStartMS
+	for index := range layer.Items {
+		offset := span * int64(index) / int64(len(layer.Items))
+		layer.Items[index].SpawnAtMS = (layerStartMS + offset) / StepMS * StepMS
+	}
+}
+
+func layerBounds(layer int) (int64, int64) {
+	switch layer {
+	case 2:
+		return Layer2StartMS, Layer3StartMS
+	case 3:
+		return Layer3StartMS, DurationMS
+	default:
+		return 0, Layer2StartMS
+	}
+}
+
 func baseLayer(layer int) Layer {
 	switch layer {
 	case 2:
@@ -130,27 +243,35 @@ func baseLayer(layer int) Layer {
 				X: 796, Y: 42, W: 64, H: 64,
 			},
 			Loots: []Loot{
-				{X: 170, Y: 90, R: 12, Value: 100, Phase: 0.2},
-				{X: 290, Y: 170, R: 12, Value: 100, Phase: 1.1},
-				{X: 410, Y: 100, R: 14, Value: 100, Phase: 2.4},
-				{X: 520, Y: 190, R: 12, Value: 100, Phase: 3.2},
-				{X: 650, Y: 110, R: 13, Value: 100, Phase: 4.5},
-				{X: 770, Y: 160, R: 12, Value: 100, Phase: 5.3},
-				{X: 150, Y: 260, R: 12, Value: 100, Phase: 0.8},
-				{X: 300, Y: 315, R: 13, Value: 100, Phase: 1.9},
-				{X: 440, Y: 270, R: 12, Value: 100, Phase: 2.8},
-				{X: 590, Y: 330, R: 14, Value: 100, Phase: 3.7},
-				{X: 700, Y: 245, R: 12, Value: 100, Phase: 4.9},
-				{X: 770, Y: 400, R: 12, Value: 100, Phase: 5.8},
+				{X: 170, Y: 90, R: 12, Phase: 0.2},
+				{X: 290, Y: 170, R: 12, Phase: 1.1},
+				{X: 410, Y: 100, R: 14, Phase: 2.4},
+				{X: 520, Y: 190, R: 12, Phase: 3.2},
+				{X: 650, Y: 110, R: 13, Phase: 4.5},
+				{X: 770, Y: 160, R: 12, Phase: 5.3},
+				{X: 150, Y: 260, R: 12, Phase: 0.8},
+				{X: 440, Y: 270, R: 12, Phase: 2.8},
+				{X: 590, Y: 330, R: 14, Phase: 3.7},
+				{X: 700, Y: 245, R: 12, Phase: 4.9},
+			},
+			Items: []Item{
+				{X: 110, Y: 120, R: 11, Type: "speed", Phase: 0.6},
+				{X: 770, Y: 430, R: 11, Type: "shield", Phase: 2.9},
+				{X: 80, Y: 480, R: 11, Type: "magnet", Phase: 4.1},
+				{X: 820, Y: 80, R: 11, Type: "speed", Phase: 5.5},
 			},
 			Patrols: []Patrol{
 				{X: 380, Y: 140, R: 18, Axis: "x", Center: 380, Range: 220, Speed: 0.8, Phase: 0.2},
 				{X: 500, Y: 300, R: 18, Axis: "y", Center: 300, Range: 160, Speed: 1.0, Phase: 1.6},
 				{X: 460, Y: 360, R: 17, Axis: "x", Center: 460, Range: 240, Speed: 0.65, Phase: 3.9},
+				{X: 700, Y: 320, R: 17, Axis: "y", Center: 320, Range: 190, Speed: 1.15, Phase: 3.1},
+				{X: 430, Y: 430, R: 19, Axis: "x", Center: 430, Range: 250, Speed: 0.9, Phase: 4.8},
 			},
 			Lasers: []Laser{
 				{X: 300, Y: 210, W: 220, H: 10, Speed: 1.6, Phase: 0.4},
 				{X: 660, Y: 210, W: 10, H: 180, Speed: 1.3, Phase: 2.2},
+				{X: 520, Y: 115, W: 200, H: 10, Speed: 1.35, Phase: 3.3},
+				{X: 150, Y: 310, W: 10, H: 160, Speed: 1.6, Phase: 5.4},
 			},
 		}
 	case 3:
@@ -161,31 +282,37 @@ func baseLayer(layer int) Layer {
 				X: 420, Y: 30, W: 64, H: 64,
 			},
 			Loots: []Loot{
-				{X: 120, Y: 100, R: 13, Value: 300, Phase: 0.3},
-				{X: 250, Y: 170, R: 14, Value: 300, Phase: 1.0},
-				{X: 380, Y: 95, R: 13, Value: 300, Phase: 1.8},
-				{X: 520, Y: 170, R: 15, Value: 300, Phase: 2.6},
-				{X: 650, Y: 105, R: 13, Value: 300, Phase: 3.4},
-				{X: 780, Y: 180, R: 14, Value: 300, Phase: 4.2},
-				{X: 100, Y: 300, R: 13, Value: 300, Phase: 5.0},
-				{X: 230, Y: 260, R: 14, Value: 300, Phase: 5.7},
-				{X: 360, Y: 330, R: 15, Value: 300, Phase: 0.6},
-				{X: 540, Y: 270, R: 13, Value: 300, Phase: 1.4},
-				{X: 670, Y: 340, R: 14, Value: 300, Phase: 2.2},
-				{X: 790, Y: 300, R: 13, Value: 300, Phase: 3.0},
-				{X: 200, Y: 440, R: 14, Value: 300, Phase: 3.8},
-				{X: 700, Y: 445, R: 16, Value: 300, Phase: 4.6},
+				{X: 120, Y: 100, R: 13, Phase: 0.3},
+				{X: 250, Y: 170, R: 14, Phase: 1.0},
+				{X: 380, Y: 95, R: 13, Phase: 1.8},
+				{X: 520, Y: 170, R: 15, Phase: 2.6},
+				{X: 650, Y: 105, R: 13, Phase: 3.4},
+				{X: 780, Y: 180, R: 14, Phase: 4.2},
+				{X: 100, Y: 300, R: 13, Phase: 5.0},
+				{X: 360, Y: 330, R: 15, Phase: 0.6},
+				{X: 540, Y: 270, R: 13, Phase: 1.4},
+				{X: 700, Y: 445, R: 16, Phase: 4.6},
+			},
+			Items: []Item{
+				{X: 100, Y: 470, R: 11, Type: "magnet", Phase: 1.6},
+				{X: 780, Y: 470, R: 11, Type: "speed", Phase: 3.2},
+				{X: 80, Y: 80, R: 11, Type: "shield", Phase: 4.4},
+				{X: 820, Y: 80, R: 11, Type: "magnet", Phase: 5.8},
 			},
 			Patrols: []Patrol{
 				{X: 380, Y: 180, R: 17, Axis: "x", Center: 380, Range: 250, Speed: 0.85, Phase: 0.3},
 				{X: 260, Y: 300, R: 17, Axis: "y", Center: 300, Range: 170, Speed: 0.95, Phase: 1.4},
 				{X: 520, Y: 350, R: 18, Axis: "x", Center: 520, Range: 260, Speed: 0.75, Phase: 2.8},
 				{X: 680, Y: 300, R: 16, Axis: "y", Center: 300, Range: 160, Speed: 1.1, Phase: 4.2},
+				{X: 450, Y: 455, R: 18, Axis: "x", Center: 450, Range: 300, Speed: 0.8, Phase: 0.9},
+				{X: 130, Y: 260, R: 17, Axis: "y", Center: 260, Range: 170, Speed: 1.15, Phase: 3.7},
 			},
 			Lasers: []Laser{
 				{X: 320, Y: 240, W: 260, H: 10, Speed: 1.5, Phase: 0.1},
 				{X: 560, Y: 180, W: 10, H: 240, Speed: 1.2, Phase: 1.8},
 				{X: 120, Y: 420, W: 260, H: 10, Speed: 1.7, Phase: 3.4},
+				{X: 350, Y: 150, W: 220, H: 10, Speed: 1.55, Phase: 0.8},
+				{X: 640, Y: 210, W: 10, H: 200, Speed: 1.4, Phase: 4.7},
 			},
 		}
 	default:
@@ -196,23 +323,32 @@ func baseLayer(layer int) Layer {
 				X: 794, Y: 236, W: 68, H: 68,
 			},
 			Loots: []Loot{
-				{X: 170, Y: 110, R: 12, Value: 50, Phase: 0.5},
-				{X: 300, Y: 175, R: 12, Value: 50, Phase: 1.2},
-				{X: 455, Y: 105, R: 13, Value: 50, Phase: 2.1},
-				{X: 610, Y: 190, R: 12, Value: 50, Phase: 3.0},
-				{X: 735, Y: 120, R: 12, Value: 50, Phase: 3.8},
-				{X: 190, Y: 415, R: 13, Value: 50, Phase: 4.6},
-				{X: 340, Y: 365, R: 12, Value: 50, Phase: 5.4},
-				{X: 500, Y: 430, R: 12, Value: 50, Phase: 0.9},
-				{X: 650, Y: 330, R: 13, Value: 50, Phase: 1.7},
-				{X: 745, Y: 445, R: 12, Value: 50, Phase: 2.5},
+				{X: 170, Y: 110, R: 12, Phase: 0.5},
+				{X: 300, Y: 175, R: 12, Phase: 1.2},
+				{X: 455, Y: 105, R: 13, Phase: 2.1},
+				{X: 610, Y: 190, R: 12, Phase: 3.0},
+				{X: 735, Y: 120, R: 12, Phase: 3.8},
+				{X: 190, Y: 415, R: 13, Phase: 4.6},
+				{X: 340, Y: 365, R: 12, Phase: 5.4},
+				{X: 500, Y: 430, R: 12, Phase: 0.9},
+				{X: 650, Y: 330, R: 13, Phase: 1.7},
+			},
+			Items: []Item{
+				{X: 150, Y: 360, R: 11, Type: "shield", Phase: 2.2},
+				{X: 760, Y: 400, R: 11, Type: "magnet", Phase: 5.0},
+				{X: 80, Y: 80, R: 11, Type: "speed", Phase: 0.7},
+				{X: 820, Y: 480, R: 11, Type: "magnet", Phase: 3.6},
 			},
 			Patrols: []Patrol{
 				{X: 340, Y: 175, R: 18, Axis: "x", Center: 340, Range: 150, Speed: 0.7, Phase: 0.4},
 				{X: 570, Y: 300, R: 17, Axis: "y", Center: 300, Range: 110, Speed: 0.95, Phase: 2.1},
+				{X: 430, Y: 240, R: 19, Axis: "x", Center: 430, Range: 220, Speed: 0.85, Phase: 3.4},
+				{X: 700, Y: 320, R: 17, Axis: "y", Center: 320, Range: 160, Speed: 1.05, Phase: 5.2},
 			},
 			Lasers: []Laser{
 				{X: 620, Y: 270, W: 130, H: 12, Speed: 1.8, Phase: 0.2},
+				{X: 430, Y: 330, W: 190, H: 10, Speed: 1.45, Phase: 2.7},
+				{X: 250, Y: 60, W: 10, H: 170, Speed: 1.3, Phase: 4.1},
 			},
 		}
 	}
@@ -221,6 +357,9 @@ func baseLayer(layer int) Layer {
 func mirrorLayer(layer Layer) Layer {
 	for index := range layer.Loots {
 		layer.Loots[index].X = Width - layer.Loots[index].X
+	}
+	for index := range layer.Items {
+		layer.Items[index].X = Width - layer.Items[index].X
 	}
 	for index := range layer.Patrols {
 		patrol := &layer.Patrols[index]
@@ -243,6 +382,16 @@ func (game *Game) resetPlayer() {
 	game.Player = Player{
 		X: layer.StartX, Y: layer.StartY,
 		TX: layer.StartX, TY: layer.StartY,
+		R: PlayerRadius,
+	}
+}
+
+func (game *Game) respawnAtTarget() {
+	x := max(27, min(Width-27, game.Player.TX))
+	y := max(27, min(Height-27, game.Player.TY))
+	game.Player = Player{
+		X: x, Y: y,
+		TX: x, TY: y,
 		R: PlayerRadius,
 	}
 }
@@ -286,6 +435,9 @@ func (game *Game) Reset() {
 	game.ElapsedMS = 0
 	game.Score = 0
 	game.Hearts = StartingHearts
+	game.ShieldT = 0
+	game.MagnetT = 0
+	game.SpeedT = 0
 	game.Finished = false
 	game.Outcome = ""
 	game.Notice = ""
@@ -294,6 +446,9 @@ func (game *Game) Reset() {
 	for layerIndex := range game.Layers {
 		for lootIndex := range game.Layers[layerIndex].Loots {
 			game.Layers[layerIndex].Loots[lootIndex].Collected = false
+		}
+		for itemIndex := range game.Layers[layerIndex].Items {
+			game.Layers[layerIndex].Items[itemIndex].Collected = false
 		}
 	}
 	game.resetPlayer()
@@ -310,23 +465,58 @@ func (game *Game) Advance(elapsedMS int64) {
 func (game *Game) step() {
 	const dt = float64(StepMS) / 1000
 	game.Player.Inv = max(0, game.Player.Inv-dt)
+	game.ShieldT = max(0, game.ShieldT-dt)
+	game.MagnetT = max(0, game.MagnetT-dt)
+	game.SpeedT = max(0, game.SpeedT-dt)
 	game.NoticeT = max(0, game.NoticeT-dt)
 
 	dx, dy := game.Player.TX-game.Player.X, game.Player.TY-game.Player.Y
 	distance := math.Hypot(dx, dy)
 	if distance > 1 {
-		travel := min(distance, PlayerSpeed*dt)
+		speed := float64(PlayerSpeed)
+		if game.SpeedT > 0 {
+			speed *= SpeedBoost
+		}
+		travel := min(distance, speed*dt)
 		game.Player.X += dx / distance * travel
 		game.Player.Y += dy / distance * travel
 	}
 
-	layerIndex := min(LayerCount, int(game.ElapsedMS/LayerDurationMS)+1)
-	if layerIndex != game.Layer {
-		game.Layer = layerIndex
-		game.resetPlayer()
-		game.Notice = "layer"
-		game.NoticePoints = game.Layer
-		game.NoticeT = 1.2
+	if game.ElapsedMS >= game.layerEnd() {
+		layer := &game.Layers[game.Layer-1]
+		inside := circleIntersectsElevator(game.Player, layer.Elevator)
+		if game.Layer >= LayerCount {
+			game.Finished = true
+			if inside {
+				game.Outcome = "escaped"
+				game.Notice = "escaped"
+			} else {
+				game.Outcome = "missed"
+				game.Notice = "missed"
+			}
+			game.NoticeT = 1.4
+			return
+		}
+		if inside {
+			game.Layer++
+			game.respawnAtTarget()
+			game.Notice = "layer"
+			game.NoticePoints = game.Layer
+			game.NoticeT = 1.2
+		} else if game.Hearts > 1 {
+			game.Hearts--
+			game.Layer++
+			game.respawnAtTarget()
+			game.Notice = "missed"
+			game.NoticeT = 1.4
+		} else {
+			game.Hearts = 0
+			game.Finished = true
+			game.Outcome = "missed"
+			game.Notice = "missed"
+			game.NoticeT = 1.4
+			return
+		}
 	}
 
 	seconds := float64(game.ElapsedMS) / 1000
@@ -343,19 +533,51 @@ func (game *Game) step() {
 
 	for index := range layer.Loots {
 		loot := &layer.Loots[index]
-		if loot.Collected {
+		if loot.Collected || game.ElapsedMS < loot.SpawnAtMS {
 			continue
+		}
+		if game.MagnetT > 0 {
+			pullX, pullY := game.Player.X-loot.X, game.Player.Y-loot.Y
+			proximity := math.Hypot(pullX, pullY)
+			if proximity > 0 && proximity < MagnetRadius {
+				travel := min(proximity, MagnetPull*dt)
+				loot.X += pullX / proximity * travel
+				loot.Y += pullY / proximity * travel
+			}
 		}
 		if math.Hypot(loot.X-game.Player.X, loot.Y-game.Player.Y) >= game.Player.R+loot.R {
 			continue
 		}
 		loot.Collected = true
-		points := int(math.Round(float64(loot.Value) * layerMultiplier(game.Layer)))
 		previous := game.Score
-		game.Score = min(MaxScore, game.Score+points)
+		game.Score = min(maxLootScore, game.Score+loot.points(game.Layer))
 		game.NoticePoints = game.Score - previous
 		game.Notice = "loot"
 		game.NoticeT = 0.8
+	}
+
+	for index := range layer.Items {
+		item := &layer.Items[index]
+		if item.SpawnAtMS > 0 && game.ElapsedMS < item.SpawnAtMS {
+			continue
+		}
+		if item.Collected {
+			continue
+		}
+		if math.Hypot(item.X-game.Player.X, item.Y-game.Player.Y) >= game.Player.R+item.R {
+			continue
+		}
+		item.Collected = true
+		switch item.Type {
+		case "shield":
+			game.ShieldT = ShieldDuration
+		case "magnet":
+			game.MagnetT = MagnetDuration
+		case "speed":
+			game.SpeedT = SpeedDuration
+		}
+		game.Notice = item.Type
+		game.NoticeT = 0.9
 	}
 
 	if game.Player.Inv <= 0 {
@@ -380,23 +602,17 @@ func (game *Game) step() {
 	if game.Finished {
 		return
 	}
-	if game.elevatorOpen() && circleIntersectsElevator(game.Player, layer.Elevator) {
-		game.Finished = true
-		game.Outcome = "escaped"
-		game.Notice = "escaped"
-		game.NoticeT = 1.2
-		return
-	}
-	if game.ElapsedMS >= DurationMS {
-		game.Finished = true
-		game.Outcome = "time"
-		game.Notice = "time"
-		game.NoticeT = 1.2
-	}
 }
 
 func (game *Game) takeHit() {
 	if game.Player.Inv > 0 {
+		return
+	}
+	if game.ShieldT > 0 {
+		game.ShieldT = 0
+		game.Player.Inv = HitInvulnerable
+		game.Notice = "shielded"
+		game.NoticeT = 1.0
 		return
 	}
 	game.Hearts--
@@ -413,16 +629,27 @@ func (game *Game) takeHit() {
 }
 
 func (game *Game) elevatorOpen() bool {
-	layerStart := int64(game.Layer-1) * LayerDurationMS
-	openAt := layerStart + ElevatorOpenAtMS
-	return game.ElapsedMS >= openAt && game.ElapsedMS < layerStart+LayerDurationMS
+	layerEnd := game.layerEnd()
+	return game.ElapsedMS >= layerEnd-ElevatorOpenMS && game.ElapsedMS < layerEnd
+}
+
+func (game *Game) layerEnd() int64 {
+	switch game.Layer {
+	case 1:
+		return Layer2StartMS
+	case 2:
+		return Layer3StartMS
+	default:
+		return DurationMS
+	}
 }
 
 func (game *Game) FinalScore() int {
-	if game.Outcome == "caught" {
-		return game.Score / 2
-	}
 	return game.Score
+}
+
+func (loot Loot) points(layer int) int {
+	return int(math.Round(float64(loot.Value) * layerMultiplier(layer)))
 }
 
 func layerMultiplier(layer int) float64 {

@@ -15,17 +15,24 @@ import {
 
 export const VAULT_WIDTH = 900
 export const VAULT_HEIGHT = 540
-export const VAULT_DURATION = 60
+export const VAULT_DURATION = 50
 export const VAULT_MAX_SCORE = 9999
 export const VAULT_LAYER_COUNT = 3
-export const VAULT_LAYER_DURATION = 20
-export const VAULT_ELEVATOR_OPEN_AT = 15
-export const VAULT_STARTING_HEARTS = 3
+export const VAULT_LAYER_ENDS_MS = [17_000, 34_000, 50_000] as const
+export const VAULT_ELEVATOR_WINDOW_MS = 5_000
+export const VAULT_STARTING_HEARTS = 2
 
+const MAX_LOOT_SCORE = 8_000
 const STEP_MS = 20
 const PLAYER_RADIUS = 12
 const PLAYER_SPEED = 480
 const HIT_INVULNERABLE = 1.2
+const SHIELD_DURATION = 8
+const MAGNET_DURATION = 6
+const SPEED_DURATION = 6
+const SPEED_BOOST = 1.6
+const MAGNET_RADIUS = 140
+const MAGNET_PULL = 260
 
 export type VaultPlayer = {
   x: number
@@ -42,6 +49,17 @@ export type VaultLoot = {
   r: number
   value: number
   phase: number
+  spawnAtMs?: number
+  collected: boolean
+}
+
+export type VaultItem = {
+  x: number
+  y: number
+  r: number
+  type: 'shield' | 'magnet' | 'speed'
+  phase: number
+  spawnAtMs?: number
   collected: boolean
 }
 
@@ -74,6 +92,7 @@ export type VaultElevator = {
 
 export type VaultLayer = {
   loots: VaultLoot[]
+  items: VaultItem[]
   patrols: VaultPatrol[]
   lasers: VaultLaser[]
   elevator: VaultElevator
@@ -88,8 +107,11 @@ export type VaultServerState = {
   elapsedMs: number
   score: number
   hearts: number
+  shieldT: number
+  magnetT: number
+  speedT: number
   finished: boolean
-  outcome: '' | 'escaped' | 'time' | 'caught'
+  outcome: '' | 'escaped' | 'time' | 'caught' | 'missed'
   notice: string
   noticeT: number
   noticePoints: number
@@ -115,6 +137,7 @@ export type VaultSnapshot = {
   hearts: number
   layer: number
   elevatorOpen: boolean
+  elevatorSeconds: number
   outcome: VaultServerState['outcome'] | ''
 }
 
@@ -127,6 +150,9 @@ export class VaultDiveGame {
   layer = 1
   score = 0
   hearts = VAULT_STARTING_HEARTS
+  shieldT = 0
+  magnetT = 0
+  speedT = 0
   elapsed = 0
   fixedElapsed = 0
   finished = false
@@ -152,7 +178,11 @@ export class VaultDiveGame {
     }
   }
 
-  apply(view: VaultGameView, now: number): void {
+  apply(
+    view: VaultGameView,
+    now: number,
+    resumedMovements: GameMovement[] = []
+  ): void {
     this.clockAt = this.lastFrame = now
     if (!view.round) {
       this.mode = 'ready'
@@ -173,9 +203,13 @@ export class VaultDiveGame {
     const state = view.game
     if (!state) return
     this.mode = 'playing'
-    this.layers = state.layers.map((layer) => ({
+    this.layers = state.layers.map((layer, index) => ({
       ...layer,
-      loots: layer.loots.map((loot) => ({ ...loot })),
+      loots: layer.loots.map((loot) => ({
+        ...loot,
+        value: Math.round(loot.value * this.layerMultiplier(index + 1)),
+      })),
+      items: (layer.items ?? []).map((item) => ({ ...item })),
       patrols: layer.patrols.map((patrol) => ({ ...patrol })),
       lasers: layer.lasers.map((laser) => ({ ...laser })),
       elevator: { ...layer.elevator },
@@ -187,23 +221,33 @@ export class VaultDiveGame {
     this.fixedElapsed = state.elapsedMs
     this.score = state.score
     this.hearts = state.hearts
+    this.shieldT = state.shieldT ?? 0
+    this.magnetT = state.magnetT ?? 0
+    this.speedT = state.speedT ?? 0
     this.finished = state.finished
     this.outcome = state.outcome
     this.notice = state.notice
     this.noticeT = state.noticeT
     this.noticePoints = state.noticePoints
     this.particles = []
-    this.movements = []
     this.clockElapsed = Math.min(
       VAULT_DURATION * 1000,
       Math.max(0, view.server_time - view.round.started_at)
     )
-    this.advance(
-      this.clockElapsed,
-      { x: this.player.tx, y: this.player.ty },
-      false
+    this.movements = this.validResumeMovements(
+      resumedMovements,
+      this.clockElapsed
     )
-    this.elapsed = this.clockElapsed / 1000
+    let target = { x: this.player.tx, y: this.player.ty }
+    for (const movement of this.movements) {
+      this.advance(movement.elapsed_ms, target, false)
+      if (this.finished) break
+      target = { x: movement.x, y: movement.y }
+      this.player.tx = target.x
+      this.player.ty = target.y
+    }
+    if (!this.finished) this.advance(this.clockElapsed, target, false)
+    this.elapsed = Math.max(this.clockElapsed, this.fixedElapsed) / 1000
     this.visualPlayer = { ...this.player }
     if (this.finished || this.elapsed >= VAULT_DURATION) {
       this.mode = 'settling'
@@ -251,6 +295,7 @@ export class VaultDiveGame {
       hearts: this.hearts,
       layer: this.layer,
       elevatorOpen: this.elevatorOpen(),
+      elevatorSeconds: this.elevatorSeconds(),
       outcome: this.outcome,
     }
   }
@@ -283,30 +328,95 @@ export class VaultDiveGame {
     }
   }
 
+  private validResumeMovements(
+    movements: GameMovement[],
+    untilMS: number
+  ): GameMovement[] {
+    const valid: GameMovement[] = []
+    let previous = -1
+    for (const movement of movements) {
+      if (
+        !movement ||
+        typeof movement !== 'object' ||
+        !Number.isFinite(movement.elapsed_ms) ||
+        !Number.isInteger(movement.elapsed_ms) ||
+        movement.elapsed_ms <= previous ||
+        movement.elapsed_ms < 0 ||
+        movement.elapsed_ms >= VAULT_DURATION * 1000 ||
+        movement.elapsed_ms % STEP_MS !== 0 ||
+        !Number.isFinite(movement.x) ||
+        !Number.isFinite(movement.y) ||
+        movement.x < 27 ||
+        movement.x > VAULT_WIDTH - 27 ||
+        movement.y < 27 ||
+        movement.y > VAULT_HEIGHT - 27
+      ) {
+        return []
+      }
+      if (movement.elapsed_ms > untilMS) break
+      valid.push({ ...movement })
+      previous = movement.elapsed_ms
+    }
+    return valid
+  }
+
   private step(): void {
     const dt = STEP_MS / 1000
     this.player.inv = Math.max(0, this.player.inv - dt)
+    this.shieldT = Math.max(0, this.shieldT - dt)
+    this.magnetT = Math.max(0, this.magnetT - dt)
+    this.speedT = Math.max(0, this.speedT - dt)
     this.noticeT = Math.max(0, this.noticeT - dt)
 
     const dx = this.player.tx - this.player.x
     const dy = this.player.ty - this.player.y
     const distance = Math.hypot(dx, dy)
     if (distance > 1) {
-      const travel = Math.min(distance, PLAYER_SPEED * dt)
+      const speed = this.speedT > 0 ? PLAYER_SPEED * SPEED_BOOST : PLAYER_SPEED
+      const travel = Math.min(distance, speed * dt)
       this.player.x += (dx / distance) * travel
       this.player.y += (dy / distance) * travel
     }
 
-    const layerIndex = Math.min(
-      VAULT_LAYER_COUNT,
-      Math.floor(this.fixedElapsed / 1000 / VAULT_LAYER_DURATION) + 1
-    )
-    if (layerIndex !== this.layer) {
-      this.layer = layerIndex
-      this.resetPlayer()
-      this.notice = 'layer'
-      this.noticePoints = this.layer
-      this.noticeT = 1.2
+    const currentLayer = this.layers[this.layer - 1]
+    if (currentLayer && this.fixedElapsed >= this.elevatorEnd()) {
+      const inside = this.circleIntersectsElevator(
+        this.player,
+        currentLayer.elevator
+      )
+      if (this.layer >= VAULT_LAYER_COUNT) {
+        this.finished = true
+        if (inside) {
+          this.outcome = 'escaped'
+          this.notice = 'escaped'
+          this.pop(this.player.x, this.player.y, '#ffd66e', 28)
+        } else {
+          this.outcome = 'missed'
+          this.notice = 'missed'
+        }
+        this.noticeT = 1.4
+        return
+      }
+      if (inside) {
+        this.layer += 1
+        this.respawnAtTarget()
+        this.notice = 'layer'
+        this.noticePoints = this.layer
+        this.noticeT = 1.2
+      } else if (this.hearts > 1) {
+        this.hearts -= 1
+        this.layer += 1
+        this.respawnAtTarget()
+        this.notice = 'missed'
+        this.noticeT = 1.4
+      } else {
+        this.hearts = 0
+        this.finished = true
+        this.outcome = 'missed'
+        this.notice = 'missed'
+        this.noticeT = 1.4
+        return
+      }
     }
 
     const layer = this.layers[this.layer - 1]
@@ -322,7 +432,19 @@ export class VaultDiveGame {
     }
 
     for (const loot of layer.loots) {
-      if (loot.collected) continue
+      if (loot.collected || this.fixedElapsed < (loot.spawnAtMs ?? 0)) {
+        continue
+      }
+      if (this.magnetT > 0) {
+        const pullX = this.player.x - loot.x
+        const pullY = this.player.y - loot.y
+        const proximity = Math.hypot(pullX, pullY)
+        if (proximity > 0 && proximity < MAGNET_RADIUS) {
+          const travel = Math.min(proximity, MAGNET_PULL * dt)
+          loot.x += (pullX / proximity) * travel
+          loot.y += (pullY / proximity) * travel
+        }
+      }
       if (
         Math.hypot(loot.x - this.player.x, loot.y - this.player.y) >=
         this.player.r + loot.r
@@ -330,13 +452,31 @@ export class VaultDiveGame {
         continue
       }
       loot.collected = true
-      const points = Math.round(loot.value * this.layerMultiplier(this.layer))
       const previous = this.score
-      this.score = Math.min(VAULT_MAX_SCORE, this.score + points)
+      this.score = Math.min(MAX_LOOT_SCORE, this.score + loot.value)
       this.noticePoints = this.score - previous
       this.notice = 'loot'
       this.noticeT = 0.8
       this.pop(loot.x, loot.y, this.layerColor(), 10)
+    }
+
+    for (const item of layer.items) {
+      if (item.collected || this.fixedElapsed < (item.spawnAtMs ?? 0)) {
+        continue
+      }
+      if (
+        Math.hypot(item.x - this.player.x, item.y - this.player.y) >=
+        this.player.r + item.r
+      ) {
+        continue
+      }
+      item.collected = true
+      if (item.type === 'shield') this.shieldT = SHIELD_DURATION
+      else if (item.type === 'magnet') this.magnetT = MAGNET_DURATION
+      else if (item.type === 'speed') this.speedT = SPEED_DURATION
+      this.notice = item.type
+      this.noticeT = 0.9
+      this.pop(item.x, item.y, this.itemColor(item.type), 12)
     }
 
     if (this.player.inv <= 0) {
@@ -360,27 +500,18 @@ export class VaultDiveGame {
       }
     }
     if (this.finished) return
-    if (
-      this.elevatorOpen() &&
-      this.circleIntersectsElevator(this.player, layer.elevator)
-    ) {
-      this.finished = true
-      this.outcome = 'escaped'
-      this.notice = 'escaped'
-      this.noticeT = 1.2
-      this.pop(this.player.x, this.player.y, '#ffd66e', 28)
-      return
-    }
-    if (this.fixedElapsed >= VAULT_DURATION * 1000) {
-      this.finished = true
-      this.outcome = 'time'
-      this.notice = 'time'
-      this.noticeT = 1.2
-    }
   }
 
   private takeHit(): void {
     if (this.player.inv > 0) return
+    if (this.shieldT > 0) {
+      this.shieldT = 0
+      this.player.inv = HIT_INVULNERABLE
+      this.notice = 'shielded'
+      this.noticeT = 1
+      this.pop(this.player.x, this.player.y, '#76d7ff', 18)
+      return
+    }
     this.hearts--
     this.player.inv = HIT_INVULNERABLE
     this.notice = 'hit'
@@ -395,26 +526,38 @@ export class VaultDiveGame {
     }
   }
 
-  private resetPlayer(): void {
-    const layer = this.layers[this.layer - 1]
-    if (!layer) return
+  private respawnAtTarget(): void {
+    const x = Math.max(27, Math.min(VAULT_WIDTH - 27, this.player.tx))
+    const y = Math.max(27, Math.min(VAULT_HEIGHT - 27, this.player.ty))
     this.player = {
-      x: layer.startX,
-      y: layer.startY,
-      tx: layer.startX,
-      ty: layer.startY,
+      x,
+      y,
+      tx: x,
+      ty: y,
       r: PLAYER_RADIUS,
       inv: 0,
     }
+    this.previousPlayer = { x, y }
   }
 
   private elevatorOpen(): boolean {
-    const layerStart = (this.layer - 1) * VAULT_LAYER_DURATION
-    const elapsed = this.fixedElapsed / 1000
+    const layerEnd = this.elevatorEnd()
     return (
-      elapsed >= layerStart + VAULT_ELEVATOR_OPEN_AT &&
-      elapsed < layerStart + VAULT_LAYER_DURATION
+      this.fixedElapsed >= layerEnd - VAULT_ELEVATOR_WINDOW_MS &&
+      this.fixedElapsed < layerEnd
     )
+  }
+
+  private elevatorSeconds(): number {
+    if (!this.elevatorOpen()) return 0
+    return Math.max(
+      0,
+      Math.ceil((this.elevatorEnd() - this.fixedElapsed) / 1000)
+    )
+  }
+
+  private elevatorEnd(): number {
+    return VAULT_LAYER_ENDS_MS[this.layer - 1] ?? VAULT_DURATION * 1000
   }
 
   private layerMultiplier(layer: number): number {
@@ -427,6 +570,12 @@ export class VaultDiveGame {
     if (this.layer === 2) return '#f0b35b'
     if (this.layer === 3) return '#e879d2'
     return '#58d7c5'
+  }
+
+  private itemColor(type: VaultItem['type']): string {
+    if (type === 'shield') return '#76d7ff'
+    if (type === 'magnet') return '#ff9d5c'
+    return '#ffe36e'
   }
 
   private laserActive(laser: VaultLaser, seconds: number): boolean {

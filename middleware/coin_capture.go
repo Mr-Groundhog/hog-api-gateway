@@ -45,7 +45,7 @@ func gameBrowserWrite(headerName string, codePrefix string) gin.HandlerFunc {
 			abortWithWebMessage(c, http.StatusBadRequest, codePrefix+"_INVALID_REQUEST", common.NewMessage("Invalid game request"))
 			return
 		}
-		// At most 3000 fixed-tick target changes for a 60-second game.
+		// At most 2500 fixed-tick target changes for a 50-second game.
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 512*1024)
 		c.Next()
 	}

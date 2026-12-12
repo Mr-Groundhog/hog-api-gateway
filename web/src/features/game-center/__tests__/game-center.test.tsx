@@ -8,7 +8,7 @@ the Free Software Foundation, either version 3 of the License, or
 */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -23,14 +23,12 @@ import { GameCenter } from '..'
 
 const apiMocks = vi.hoisted(() => ({
   getGameStatus: vi.fn(),
-  startGame: vi.fn(),
 }))
 const navigation = vi.hoisted(() => ({ navigate: vi.fn() }))
 
 vi.mock('@/features/games/api', () => ({
   GAME_STATUS_QUERY_KEY: ['game-center', 'status'],
   getGameStatus: apiMocks.getGameStatus,
-  startGame: apiMocks.startGame,
 }))
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
@@ -84,13 +82,11 @@ function renderGameCenter() {
 describe('Game Center', () => {
   beforeEach(() => {
     apiMocks.getGameStatus.mockReset()
-    apiMocks.startGame.mockReset()
     navigation.navigate.mockReset()
   })
 
-  it('opens the daily confirmation and only starts after the player confirms', async () => {
+  it('enters the selected game page without starting it immediately', async () => {
     apiMocks.getGameStatus.mockResolvedValue(status(null))
-    apiMocks.startGame.mockResolvedValue(status(round(GAME_KEY_VAULT_DIVE, 1)))
     const user = userEvent.setup()
     renderGameCenter()
 
@@ -99,18 +95,8 @@ describe('Game Center', () => {
         name: 'Choose game: Vault Dive',
       })
     )
-    expect(
-      screen.getByRole('alertdialog', { name: 'Start today’s game?' })
-    ).toBeVisible()
-    expect(apiMocks.startGame).not.toHaveBeenCalled()
-
-    await user.click(screen.getByRole('button', { name: 'Start game' }))
-    await waitFor(() =>
-      expect(apiMocks.startGame).toHaveBeenCalledWith(GAME_KEY_VAULT_DIVE)
-    )
-    await waitFor(() =>
-      expect(navigation.navigate).toHaveBeenCalledWith({ to: '/vault-dive' })
-    )
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(navigation.navigate).toHaveBeenCalledWith({ to: '/vault-dive' })
   })
 
   it('continues the selected game and locks the other choice', async () => {

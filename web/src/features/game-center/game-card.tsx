@@ -10,6 +10,7 @@ the Free Software Foundation, either version 3 of the License, or
 import {
   CheckCircle2,
   ChevronRight,
+  CircleHelp,
   Coins,
   Gem,
   LockKeyhole,
@@ -34,8 +35,8 @@ type GameCardProps = {
   state: GameCardState
   score?: number
   rewardAmount?: string
-  pending: boolean
   onAction: () => void
+  onShowGuide: () => void
 }
 
 const theme = {
@@ -150,12 +151,25 @@ export function GameCard(props: GameCardProps) {
                 <Coins className='size-5' aria-hidden='true' />
               )}
             </span>
-            <Badge className={colors.badge}>
-              {props.state === 'available' && t('Ready')}
-              {props.state === 'playing' && t('In progress')}
-              {props.state === 'completed' && t('Completed')}
-              {props.state === 'locked' && t('Locked')}
-            </Badge>
+            <div className='flex items-center gap-2'>
+              <Badge className={colors.badge}>
+                {props.state === 'available' && t('Ready')}
+                {props.state === 'playing' && t('In progress')}
+                {props.state === 'completed' && t('Completed')}
+                {props.state === 'locked' && t('Locked')}
+              </Badge>
+              <Button
+                type='button'
+                variant='outline'
+                size='xs'
+                className='border-white/20 bg-black/25 text-white/80 backdrop-blur-sm hover:bg-black/40 hover:text-white'
+                onClick={props.onShowGuide}
+                aria-label={`${t('How to play')}: ${props.title}`}
+              >
+                <CircleHelp className='size-3' aria-hidden='true' />
+                {t('How to play')}
+              </Button>
+            </div>
           </div>
           <div>
             <h3 className='text-xl font-black tracking-tight text-white'>
@@ -217,12 +231,12 @@ export function GameCard(props: GameCardProps) {
               props.gameKey === 'coin_capture' &&
               'bg-[#1d6658] text-white hover:bg-[#25796a]'
           )}
-          disabled={props.state === 'locked' || props.pending}
+          disabled={props.state === 'locked'}
           onClick={props.onAction}
           aria-label={`${actionLabel}: ${props.title}`}
         >
-          {props.pending ? t('Starting...') : actionLabel}
-          {!props.pending && actionIcon}
+          {actionLabel}
+          {actionIcon}
         </Button>
       </div>
     </Card>

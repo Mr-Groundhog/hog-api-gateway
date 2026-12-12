@@ -17,7 +17,6 @@ import {
 } from '@/features/games/types'
 
 import {
-  VAULT_DURATION,
   VaultDiveGame,
   type VaultGameView,
   type VaultLayer,
@@ -27,6 +26,7 @@ import {
 function layer(startX: number, startY: number): VaultLayer {
   return {
     loots: [],
+    items: [],
     patrols: [],
     lasers: [],
     elevator: { x: 800, y: 40, w: 64, h: 64 },
@@ -72,7 +72,10 @@ function state(): VaultServerState {
     layer: 1,
     elapsedMs: 0,
     score: 0,
-    hearts: 3,
+    hearts: 2,
+    shieldT: 0,
+    magnetT: 0,
+    speedT: 0,
     finished: false,
     outcome: '',
     notice: '',
@@ -82,41 +85,148 @@ function state(): VaultServerState {
 }
 
 describe('VaultDiveGame', () => {
-  it('records a target only once and submits when the 60 second clock ends', () => {
+  it('records a target only once and submits after the final missed elevator', () => {
     const game = new VaultDiveGame()
     game.apply(view(state()), 0)
 
     game.predict(20, { x: 300, y: 100 })
     game.predict(40, { x: 300, y: 100 })
-    game.predict(VAULT_DURATION * 1000, { x: 300, y: 100 })
+    game.predict(50_000, { x: 300, y: 100 })
 
-    expect(game.movements).toEqual([
-      { elapsed_ms: 0, x: 300, y: 100 },
-      { elapsed_ms: 20_000, x: 300, y: 100 },
-      { elapsed_ms: 40_000, x: 300, y: 100 },
-    ])
+    expect(game.movements).toEqual([{ elapsed_ms: 0, x: 300, y: 100 }])
     expect(game.mode).toBe('settling')
+    expect(game.hearts).toBe(0)
   })
 
   it('advances existing server time without inventing movements', () => {
     const game = new VaultDiveGame()
-    game.apply(view(state(), 21_000), 0)
+    const serverState = state()
+    serverState.layer = 2
+    serverState.elapsedMs = 18_000
+    serverState.player = {
+      ...serverState.player,
+      tx: 250,
+      ty: 250,
+    }
+    game.apply(view(serverState, 18_000), 0)
 
     expect(game.layer).toBe(2)
-    expect(game.player.x).toBe(200)
-    expect(game.player.y).toBe(200)
+    expect(game.player.x).toBe(250)
+    expect(game.player.y).toBe(250)
     expect(game.movements).toEqual([])
   })
 
-  it('resets the player on automatic layer descent', () => {
+  it('shows the remaining elevator open time while it is open', () => {
+    const game = new VaultDiveGame()
+    game.apply(view(state(), 15_000), 0)
+
+    expect(game.snapshot().elevatorOpen).toBe(true)
+    expect(game.snapshot().elevatorSeconds).toBe(3)
+  })
+
+  it('loses one heart and spawns at the current target after missing the elevator', () => {
     const game = new VaultDiveGame()
     game.apply(view(state()), 0)
 
-    game.predict(20_000, { x: 700, y: 100 })
+    game.predict(17_000, { x: 700, y: 100 })
 
     expect(game.layer).toBe(2)
-    expect(game.player.x).toBe(200)
-    expect(game.player.y).toBe(200)
+    expect(game.hearts).toBe(1)
+    expect(game.player.x).toBe(700)
+    expect(game.player.y).toBe(100)
+  })
+
+  it('advances to the next layer without losing a heart when inside the elevator', () => {
+    const game = new VaultDiveGame()
+    const serverState = state()
+    serverState.player = { ...serverState.player, x: 832, y: 72, tx: 832, ty: 72 }
+    game.apply(view(serverState), 0)
+
+    game.predict(17_000, { x: 832, y: 72 })
+
+    expect(game.layer).toBe(2)
+    expect(game.hearts).toBe(2)
+    expect(game.mode).toBe('playing')
+  })
+
+  it('hides treasure until its spawn time', () => {
+    const game = new VaultDiveGame()
+    const serverState = state()
+    serverState.layers[0].loots = [
+      {
+        x: 100,
+        y: 100,
+        r: 12,
+        value: 20,
+        phase: 0,
+        spawnAtMs: 1_000,
+        collected: false,
+      },
+    ]
+    game.apply(view(serverState), 0)
+
+    game.predict(500, { x: 100, y: 100 })
+    expect(game.score).toBe(0)
+
+    game.predict(1_000, { x: 100, y: 100 })
+    expect(game.score).toBe(20)
+  })
+
+  it('awards each displayed treasure value once as the layers advance', () => {
+    const game = new VaultDiveGame()
+    const serverState = state()
+    const target = { x: 832, y: 72 }
+    serverState.player = { ...serverState.player, ...target, tx: 832, ty: 72 }
+    for (const [index, value] of [50, 89, 125].entries()) {
+      serverState.layers[index].loots = [
+        { ...target, r: 12, value, phase: 0, collected: false },
+      ]
+    }
+    game.apply(view(serverState), 0)
+
+    expect(game.layers.map((layer) => layer.loots[0].value)).toEqual([
+      50, 134, 250,
+    ])
+    game.predict(20, target)
+    expect(game.score).toBe(50)
+    game.predict(17_000, target)
+    expect(game.noticePoints).toBe(134)
+    expect(game.score).toBe(184)
+    game.predict(34_000, target)
+    expect(game.noticePoints).toBe(250)
+    expect(game.score).toBe(434)
+  })
+
+  it('limits an oversized final pickup in an older round to 8,000 points', () => {
+    const game = new VaultDiveGame()
+    const serverState = state()
+    serverState.layer = 3
+    serverState.elapsedMs = 49_960
+    serverState.score = 7_990
+    serverState.layers[2].loots = [
+      { x: 100, y: 100, r: 12, value: 300, phase: 0, collected: false },
+    ]
+    game.apply(view(serverState, 50_960), 0)
+
+    game.predict(20, { x: 100, y: 100 })
+    expect(game.score).toBe(8_000)
+    expect(game.noticePoints).toBe(10)
+
+    game.predict(40, { x: 100, y: 100 })
+    expect(game.snapshot().score).toBe(8_000)
+  })
+
+  it('activates a shield when its item is collected', () => {
+    const game = new VaultDiveGame()
+    const serverState = state()
+    serverState.layers[0].items = [
+      { x: 100, y: 100, r: 11, type: 'shield', phase: 0, collected: false },
+    ]
+    game.apply(view(serverState), 0)
+
+    game.predict(20, { x: 100, y: 100 })
+
+    expect(game.shieldT).toBe(8)
   })
 
   it('locks play when another game owns today’s attempt', () => {

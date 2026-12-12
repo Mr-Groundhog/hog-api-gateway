@@ -54,7 +54,7 @@ type GameRound struct {
 	DisplayName string `json:"display_name" gorm:"type:varchar(128);not null"`                                                                          // Public display name snapshot; fallback usernames are masked.
 	Status      int    `json:"status" gorm:"not null;index:idx_coin_capture_pending,priority:1;index:idx_coin_capture_ranking,priority:1"`              // 1 while playing, 2 after an atomic and idempotent settlement.
 	State       string `json:"-" gorm:"type:text;not null"`                                                                                             // Server-generated initial state for the selected game; cleared after settlement.
-	Score       int    `json:"score" gorm:"not null;index:idx_coin_capture_ranking,priority:2"`                                                         // Server-calculated final score in [0, 9999].
+	Score       int    `json:"score" gorm:"not null;index:idx_coin_capture_ranking,priority:2"`                                                         // Server-calculated final score, bounded by the selected game's maximum.
 	RewardCents int    `json:"reward_cents" gorm:"not null"`                                                                                            // floor(Score/10), the base quota value credited for the daily attempt.
 	Quota       int    `json:"quota" gorm:"type:bigint;not null"`                                                                                       // Actual internal quota credited, converted with the top-up quota helper.
 	TopUpId     int    `json:"top_up_id" gorm:"not null"`                                                                                               // Legacy payment-order reference; new rewards use system type usage logs and leave this zero.
@@ -300,7 +300,11 @@ func SettleGameRound(userId int, roundId string, movements []gamecore.Movement, 
 		if elapsedMS <= 0 || now.UnixMilli()-round.StartedAt < elapsedMS {
 			return ErrGameNotFinished
 		}
-		if score < 0 || score > vaultdive.MaxScore {
+		maxScore := coincapture.MaxScore
+		if round.GameKey == GameKeyVaultDive {
+			maxScore = vaultdive.MaxScore
+		}
+		if score < 0 || score > maxScore {
 			return ErrGameInput
 		}
 		round.Score = score

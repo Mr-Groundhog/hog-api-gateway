@@ -11,6 +11,7 @@ import {
   VAULT_HEIGHT as H,
   VAULT_WIDTH as W,
   type VaultDiveGame,
+  type VaultItem,
   type VaultLaser,
   type VaultPatrol,
 } from './game'
@@ -126,7 +127,8 @@ export class VaultRenderer {
     const layer = game.layers[game.layer - 1]
     if (!layer) return
     const elevator = layer.elevator
-    const open = game.snapshot().elevatorOpen
+    const snapshot = game.snapshot()
+    const open = snapshot.elevatorOpen
     ctx.save()
     ctx.translate(elevator.x, elevator.y)
     if (open) {
@@ -157,6 +159,93 @@ export class VaultRenderer {
       ctx.moveTo(cx, elevator.h * 0.62)
       ctx.lineTo(cx - 5, elevator.h * 0.5)
       ctx.lineTo(cx + 5, elevator.h * 0.5)
+      ctx.closePath()
+      ctx.fill()
+    }
+    if (open) {
+      const label = `${snapshot.elevatorSeconds}s`
+      ctx.font = 'bold 13px system-ui'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      const width = ctx.measureText(label).width + 12
+      const left = elevator.w / 2 - width / 2
+      const top = elevator.h + 7
+      ctx.fillStyle = 'rgba(5,8,9,.82)'
+      ctx.fillRect(left, top, width, 18)
+      ctx.strokeStyle = '#ffd66e'
+      ctx.lineWidth = 1
+      ctx.strokeRect(left, top, width, 18)
+      ctx.fillStyle = '#fff4c4'
+      ctx.fillText(label, elevator.w / 2, top + 9)
+    }
+    ctx.restore()
+  }
+
+  private drawItem(item: VaultItem, seconds: number): void {
+    const ctx = this.ctx
+    let color = '#ffe36e'
+    if (item.type === 'shield') color = '#76d7ff'
+    else if (item.type === 'magnet') color = '#ff9d5c'
+    const bob = Math.sin(seconds * 3 + item.phase) * 3
+    const pulse = 1 + Math.sin(seconds * 5 + item.phase) * 0.08
+    ctx.save()
+    ctx.translate(item.x, item.y + bob)
+    ctx.scale(pulse, pulse)
+    ctx.shadowColor = color
+    ctx.shadowBlur = 14
+    ctx.strokeStyle = color
+    ctx.fillStyle = color
+    ctx.lineWidth = 2
+    if (item.type === 'shield') {
+      ctx.beginPath()
+      for (let index = 0; index < 6; index++) {
+        const angle = -Math.PI / 2 + (index * Math.PI) / 3
+        const x = Math.cos(angle) * item.r * 0.78
+        const y = Math.sin(angle) * item.r * 0.78
+        if (index === 0) ctx.moveTo(x, y)
+        else ctx.lineTo(x, y)
+      }
+      ctx.closePath()
+      ctx.stroke()
+      ctx.globalAlpha = 0.18
+      ctx.fill()
+      ctx.globalAlpha = 1
+      ctx.beginPath()
+      ctx.moveTo(0, -item.r * 0.42)
+      ctx.lineTo(item.r * 0.34, 0)
+      ctx.lineTo(0, item.r * 0.48)
+      ctx.lineTo(-item.r * 0.34, 0)
+      ctx.closePath()
+      ctx.stroke()
+    } else if (item.type === 'magnet') {
+      ctx.lineWidth = 4
+      ctx.beginPath()
+      ctx.moveTo(-item.r * 0.5, item.r * 0.55)
+      ctx.lineTo(-item.r * 0.5, -item.r * 0.1)
+      ctx.quadraticCurveTo(
+        -item.r * 0.5,
+        -item.r * 0.65,
+        0,
+        -item.r * 0.65
+      )
+      ctx.quadraticCurveTo(
+        item.r * 0.5,
+        -item.r * 0.65,
+        item.r * 0.5,
+        -item.r * 0.1
+      )
+      ctx.lineTo(item.r * 0.5, item.r * 0.55)
+      ctx.stroke()
+      ctx.fillRect(-item.r * 0.62, item.r * 0.38, item.r * 0.24, item.r * 0.32)
+      ctx.fillRect(item.r * 0.38, item.r * 0.38, item.r * 0.24, item.r * 0.32)
+    } else {
+      ctx.beginPath()
+      ctx.moveTo(item.r * 0.08, -item.r * 0.78)
+      ctx.lineTo(-item.r * 0.46, item.r * 0.08)
+      ctx.lineTo(-item.r * 0.04, item.r * 0.08)
+      ctx.lineTo(-item.r * 0.16, item.r * 0.82)
+      ctx.lineTo(item.r * 0.5, -item.r * 0.14)
+      ctx.lineTo(item.r * 0.08, -item.r * 0.14)
       ctx.closePath()
       ctx.fill()
     }
@@ -275,6 +364,32 @@ export class VaultRenderer {
     ctx.beginPath()
     ctx.arc(0, 0, player.r + 9 + Math.sin(game.elapsed * 3) * 2, 0, Math.PI * 2)
     ctx.stroke()
+    if (game.shieldT > 0) {
+      ctx.strokeStyle = 'rgba(118,215,255,.9)'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.arc(0, 0, player.r + 6, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    if (game.magnetT > 0) {
+      ctx.strokeStyle = 'rgba(255,157,92,.75)'
+      ctx.lineWidth = 1.5
+      ctx.setLineDash([3, 4])
+      ctx.beginPath()
+      ctx.arc(0, 0, player.r + 14, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.setLineDash([])
+    }
+    if (game.speedT > 0) {
+      ctx.strokeStyle = 'rgba(255,227,110,.85)'
+      ctx.lineWidth = 2
+      for (const offset of [-5, 5]) {
+        ctx.beginPath()
+        ctx.moveTo(offset, player.r + 5)
+        ctx.lineTo(offset, player.r + 13)
+        ctx.stroke()
+      }
+    }
     ctx.scale(pulse, pulse)
     ctx.shadowColor = '#ffd66e'
     ctx.shadowBlur = player.inv > 0 ? 18 : 9
@@ -314,7 +429,14 @@ export class VaultRenderer {
     for (const laser of layer.lasers) this.drawLaser(laser, seconds)
     this.drawElevator(game)
     for (const loot of layer.loots) {
-      if (!loot.collected) this.drawLoot(loot, seconds, game.layer)
+      if (!loot.collected && seconds * 1000 >= (loot.spawnAtMs ?? 0)) {
+        this.drawLoot(loot, seconds, game.layer)
+      }
+    }
+    for (const item of layer.items) {
+      if (!item.collected && seconds * 1000 >= (item.spawnAtMs ?? 0)) {
+        this.drawItem(item, seconds)
+      }
     }
     for (const patrol of layer.patrols) this.drawPatrol(patrol, seconds)
     for (const particle of game.particles) {

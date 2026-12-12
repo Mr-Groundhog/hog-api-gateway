@@ -36,7 +36,7 @@ export function VaultGameOverlay(props: VaultGameOverlayProps) {
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   let title = t('Vault Dive')
   let message = t(
-    'Descend through three vault layers, grab the marked treasure and reach the elevator during its open window.'
+    'Descend through three vault layers, collect the treasure that keeps appearing and be inside the elevator when its countdown ends.'
   )
   if (props.snapshot.mode === 'locked') {
     title = t('Another game is selected today')
@@ -48,9 +48,15 @@ export function VaultGameOverlay(props: VaultGameOverlayProps) {
     message = t('Your score and quota are being confirmed')
   } else if (props.snapshot.mode === 'over') {
     title = t('Run complete')
-    if (props.snapshot.outcome === 'escaped') title = t('Vault cleared')
-    else if (props.snapshot.outcome === 'caught') title = t('Run ended')
     message = t('Quota has been added to your account')
+    if (props.snapshot.outcome === 'escaped') {
+      title = t('Vault cleared')
+    } else if (props.snapshot.outcome === 'caught') {
+      title = t('Run ended')
+    } else if (props.snapshot.outcome === 'missed') {
+      title = t('Elevator missed')
+      message = t('The elevator left without you. The run has ended.')
+    }
   }
 
   return (
