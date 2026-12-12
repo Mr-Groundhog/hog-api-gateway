@@ -177,6 +177,7 @@ describe('Star Pinball controls', () => {
       })
     renderGame()
     const start = await screen.findByRole('button', { name: 'Start game' })
+    expect(screen.getByText(/Dim stars are already cleared/)).toBeVisible()
     expect(startGame).not.toHaveBeenCalled()
     fireEvent.click(start)
     await screen.findByRole('button', {

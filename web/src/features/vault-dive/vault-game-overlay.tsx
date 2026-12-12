@@ -26,7 +26,6 @@ type VaultGameOverlayProps = {
   available: boolean
   starting: boolean
   rewardAmount: string
-  compact: boolean
   onRequestStart: () => void
   onRetry: () => void
 }
@@ -60,17 +59,13 @@ export function VaultGameOverlay(props: VaultGameOverlayProps) {
   }
 
   return (
-    <div className='absolute inset-0 grid place-items-center overflow-y-auto bg-[#081112ea] p-2 text-center backdrop-blur-sm'>
-      <div className='flex max-h-full w-full max-w-md flex-col items-center gap-2 overflow-y-auto py-1'>
+    <div className='absolute inset-0 flex overflow-y-auto overscroll-contain rounded-lg bg-[#081112ea] p-3 text-center backdrop-blur-sm'>
+      <div className='m-auto flex w-full max-w-md flex-col items-center gap-3'>
         {props.loading ? (
           <LoadingState inline size='sm' message={t('Loading...')} />
         ) : (
           <>
-            <h3
-              className={
-                props.compact ? 'text-sm font-black' : 'text-2xl font-black'
-              }
-            >
+            <h3 className='text-xl font-black text-balance @sm:text-2xl'>
               {title}
             </h3>
             {(props.snapshot.mode === 'over' ||
@@ -94,11 +89,9 @@ export function VaultGameOverlay(props: VaultGameOverlayProps) {
               />
             ) : (
               <>
-                {!props.compact && (
-                  <p className='text-sm leading-relaxed text-[#c4d1cc]'>
-                    {message}
-                  </p>
-                )}
+                <p className='text-sm leading-relaxed text-[#c4d1cc]'>
+                  {message}
+                </p>
                 {props.snapshot.mode === 'ready' && (
                   <>
                     <p className='text-xs text-[#8fa9a0]'>
@@ -108,8 +101,8 @@ export function VaultGameOverlay(props: VaultGameOverlayProps) {
                     </p>
                     <Button
                       type='button'
-                      size={props.compact ? 'sm' : 'lg'}
-                      className='bg-[#f0c85d] px-4 font-bold text-[#231d0e] hover:bg-[#ffdb7c]'
+                      size='lg'
+                      className='min-h-12 bg-[#f0c85d] px-5 font-bold text-[#231d0e] hover:bg-[#ffdb7c]'
                       disabled={!props.available || props.starting}
                       onClick={props.onRequestStart}
                     >
@@ -120,7 +113,7 @@ export function VaultGameOverlay(props: VaultGameOverlayProps) {
                 {props.snapshot.mode === 'locked' && (
                   <Link
                     to='/game-center'
-                    className='text-sm font-semibold text-[#ffd66e] underline underline-offset-4'
+                    className='inline-flex min-h-11 items-center text-sm font-semibold text-[#ffd66e] underline underline-offset-4'
                   >
                     {t('Back to Game Center')}
                   </Link>
@@ -137,7 +130,7 @@ export function VaultGameOverlay(props: VaultGameOverlayProps) {
                     </p>
                     <Link
                       to='/game-center'
-                      className='text-sm font-semibold text-[#ffd66e] underline underline-offset-4'
+                      className='inline-flex min-h-11 items-center text-sm font-semibold text-[#ffd66e] underline underline-offset-4'
                     >
                       {t('Back to Game Center')}
                     </Link>

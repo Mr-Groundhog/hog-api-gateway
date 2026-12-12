@@ -1,41 +1,19 @@
 .star-arena {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  min-width: 0;
-  flex: 1;
-  padding: 0.35rem;
-  overflow: hidden;
-  border: 1px solid #38406b;
-  border-radius: 1rem;
+  border-color: #38406b;
   background: radial-gradient(ellipse at center, #22174e, #080b22 75%);
   color: #eff6ff;
   font-size: 0.875rem;
 }
 
-.star-arena-field {
-  position: relative;
-  display: grid;
-  place-items: center;
-  container-type: size;
-  min-height: 0;
-  min-width: 0;
-  -webkit-touch-callout: none;
+.star-panel.game-playing {
+  max-height: calc(125cqw + 9rem);
 }
 
-.star-arena-hud,
 .star-arena-action {
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.star-arena-action {
-  padding-top: 0.4rem;
   touch-action: manipulation;
-}
-
-.star-arena:not(.star-arena-playing) .star-arena-hud > div:first-child {
-  visibility: hidden;
 }
 
 .star-arena-overlay {
@@ -49,36 +27,43 @@
     #090925;
 }
 
-.star-arena-full {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  padding: max(4px, env(safe-area-inset-top))
-    max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom))
-    max(4px, env(safe-area-inset-left));
-  border: none;
-  border-radius: 0;
-  overscroll-behavior: contain;
+@container arena (height < 30rem) {
+  .star-emblem {
+    display: none;
+  }
+
+  .star-arena-overlay > div {
+    max-width: 34rem;
+    gap: 0.5rem;
+    padding-block: 0;
+  }
 }
 
-@media (max-height: 500px) and (orientation: landscape) {
-  .star-arena-playing {
-    grid-template-columns: minmax(0, 1fr) min(34%, 12rem);
+@container arena (width >= 26rem) and (aspect-ratio >= 11 / 10) {
+  .star-panel.game-playing {
+    justify-self: center;
+    width: min(100%, calc(80cqh + 15rem));
+    grid-template-columns: minmax(0, 1fr) min(32%, 12rem);
     grid-template-rows: minmax(0, 1fr) auto;
   }
 
-  .star-arena-playing .star-arena-field {
+  .star-panel.game-playing .game-field {
     grid-area: 1 / 1 / 3 / 2;
   }
 
-  .star-arena-playing .star-arena-hud,
-  .star-arena-playing .star-arena-hud > div:first-child {
+  .star-panel.game-playing .game-hud,
+  .star-stats {
     flex-direction: column;
+    flex-wrap: nowrap;
   }
 
-  .star-arena-action button {
-    white-space: normal;
-    height: auto;
-    min-height: 48px;
+  .star-stats {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .star-panel.game-playing .game-tools {
+    margin: 0;
   }
 }

@@ -17,6 +17,7 @@ import {
   Orbit,
   Play,
 } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@/components/ui/badge'
@@ -34,8 +35,6 @@ type GameCardProps = {
   duration: string
   mechanic: string
   state: GameCardState
-  score?: number
-  rewardAmount?: string
   onAction: () => void
   onShowGuide: () => void
 }
@@ -197,6 +196,36 @@ function VaultArt() {
   )
 }
 
+export function GameCover(props: {
+  gameKey: GameKey
+  className?: string
+  children: ReactNode
+}) {
+  const colors = theme[props.gameKey]
+  return (
+    <div
+      className={cn(
+        'relative isolate overflow-hidden bg-linear-to-br text-white',
+        colors.edge,
+        colors.wash,
+        props.className
+      )}
+    >
+      <colors.art />
+      {props.children}
+    </div>
+  )
+}
+
+export function GameIcon(props: { gameKey: GameKey }) {
+  const Icon = theme[props.gameKey].icon
+  return (
+    <span className='grid size-10 shrink-0 place-items-center rounded-xl border border-white/15 bg-black/20 text-white backdrop-blur-sm'>
+      <Icon className='size-5' aria-hidden />
+    </span>
+  )
+}
+
 export function GameCard(props: GameCardProps) {
   const { t } = useTranslation()
   const colors = theme[props.gameKey]
@@ -216,25 +245,19 @@ export function GameCard(props: GameCardProps) {
   return (
     <Card
       className={cn(
-        'gap-0 overflow-hidden border py-0 shadow-none',
+        '@container w-full min-w-0 gap-0 overflow-hidden border py-0 shadow-none',
         colors.edge,
         props.state === 'locked' && 'opacity-70'
       )}
     >
-      <div
-        className={cn(
-          'relative min-h-44 overflow-hidden border-b bg-gradient-to-br',
-          colors.edge,
-          colors.wash
-        )}
+      <GameCover
+        gameKey={props.gameKey}
+        className='min-h-38 border-b @xs:min-h-44'
       >
-        <colors.art />
-        <div className='relative flex h-full flex-col justify-between p-4'>
-          <div className='flex items-start justify-between gap-3'>
-            <span className='grid size-10 place-items-center rounded-xl border border-white/15 bg-black/20 text-white backdrop-blur-sm'>
-              <colors.icon className='size-5' aria-hidden='true' />
-            </span>
-            <div className='flex items-center gap-2'>
+        <div className='relative flex h-full flex-col justify-between p-3 @xs:p-4'>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <GameIcon gameKey={props.gameKey} />
+            <div className='flex flex-wrap items-center justify-end gap-2'>
               <Badge className={colors.badge}>
                 {props.state === 'available' && t('Ready')}
                 {props.state === 'playing' && t('In progress')}
@@ -243,9 +266,9 @@ export function GameCard(props: GameCardProps) {
               </Badge>
               <Button
                 type='button'
-                variant='outline'
+                variant='ghost'
                 size='xs'
-                className='border-white/20 bg-black/25 text-white/80 backdrop-blur-sm hover:bg-black/40 hover:text-white'
+                className='relative rounded-full border-0 bg-black/25 px-1.5 text-white/90 backdrop-blur-sm hover:bg-black/40 hover:text-white dark:hover:bg-black/40 any-pointer-coarse:after:absolute any-pointer-coarse:after:inset-x-0 any-pointer-coarse:after:-inset-y-2.5'
                 onClick={props.onShowGuide}
                 aria-label={`${t('How to play')}: ${props.title}`}
               >
@@ -263,8 +286,8 @@ export function GameCard(props: GameCardProps) {
             </p>
           </div>
         </div>
-      </div>
-      <div className='flex flex-1 flex-col gap-4 p-4'>
+      </GameCover>
+      <div className='flex flex-1 flex-col gap-3 p-3 @xs:gap-4 @xs:p-4'>
         <dl className='grid grid-cols-2 gap-3 text-xs'>
           <div className='bg-muted/30 rounded-lg border px-3 py-2'>
             <dt className='text-muted-foreground'>{t('Run length')}</dt>
@@ -275,24 +298,7 @@ export function GameCard(props: GameCardProps) {
             <dd className='mt-1 font-semibold'>{props.mechanic}</dd>
           </div>
         </dl>
-        {props.state === 'completed' ? (
-          <div className='grid grid-cols-2 gap-3 rounded-lg border border-emerald-400/20 bg-emerald-400/5 px-3 py-2.5'>
-            <div>
-              <p className='text-muted-foreground text-[11px]'>{t('Score')}</p>
-              <p className='mt-0.5 text-lg font-black tabular-nums'>
-                {props.score ?? 0}
-              </p>
-            </div>
-            <div>
-              <p className='text-muted-foreground text-[11px]'>
-                {t('Quota earned')}
-              </p>
-              <p className='mt-0.5 text-lg font-black text-emerald-600 tabular-nums dark:text-emerald-400'>
-                {props.rewardAmount ?? '0.00'}
-              </p>
-            </div>
-          </div>
-        ) : (
+        {props.state !== 'completed' && (
           <p className='text-muted-foreground text-xs'>
             {props.state === 'locked'
               ? t('Another game was selected for today’s attempt.')
@@ -306,7 +312,7 @@ export function GameCard(props: GameCardProps) {
           size='lg'
           variant={props.state === 'locked' ? 'outline' : 'default'}
           className={cn(
-            'mt-auto w-full font-bold',
+            'mt-auto h-auto min-h-11 w-full py-2 font-bold whitespace-normal',
             props.state === 'available' && colors.action
           )}
           disabled={props.state === 'locked'}

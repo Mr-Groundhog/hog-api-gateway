@@ -7,25 +7,14 @@ the Free Software Foundation, either version 3 of the License, or
 (at your option) any later version.
 */
 
-import { Expand, Gem, Heart } from 'lucide-react'
-import {
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-} from 'react'
+import { Gem, Heart } from 'lucide-react'
+import type { KeyboardEvent, PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { SectionPageLayout } from '@/components/layout/components/section-page-layout'
-import { Button } from '@/components/ui/button'
-import { GameBreadcrumb } from '@/features/games/components/game-breadcrumb'
-import { GameLeaderboard } from '@/features/games/components/game-leaderboard'
-import { fitGameBoard } from '@/features/games/layout'
+import { GamePage } from '@/features/games/components/game-page'
 import { GAME_KEY_VAULT_DIVE } from '@/features/games/types'
 import { toIntlLocale } from '@/i18n/languages'
 import { formatNumber } from '@/lib/format'
-import { handleServerError } from '@/lib/handle-server-error'
 
 import {
   VAULT_DURATION,
@@ -41,38 +30,12 @@ export function VaultDive() {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const game = useVaultDiveGame()
-  const viewportRef = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ width: 900, height: 600 })
-
-  useLayoutEffect(() => {
-    const viewport = viewportRef.current
-    if (!viewport) return
-    function measure(): void {
-      if (!viewport) return
-      const bounds = viewport.getBoundingClientRect()
-      setSize((previous) =>
-        previous.width === bounds.width && previous.height === bounds.height
-          ? previous
-          : { width: bounds.width, height: bounds.height }
-      )
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(viewport)
-    window.addEventListener('resize', measure)
-    return () => {
-      observer.disconnect()
-      window.removeEventListener('resize', measure)
-    }
-  }, [])
-
-  const layout = fitGameBoard(size.width, size.height)
   const snapshot = game.snapshot
-  const compact = layout.gameWidth < 480
+  const playing = snapshot.mode === 'playing'
   const elevatorLabel = snapshot.elevatorOpen ? t('Open') : t('Sealed')
 
   function movePointer(event: PointerEvent<HTMLCanvasElement>): void {
-    if (snapshot.mode !== 'playing') return
+    if (!playing || !event.isPrimary) return
     const bounds = event.currentTarget.getBoundingClientRect()
     if (!bounds.width || !bounds.height) return
     game.moveTo(
@@ -110,183 +73,121 @@ export function VaultDive() {
   }
 
   return (
-    <>
-      <SectionPageLayout fixedContent>
-        <SectionPageLayout.Breadcrumb>
-          <GameBreadcrumb current={t('Vault Dive')} />
-        </SectionPageLayout.Breadcrumb>
-        <SectionPageLayout.Title>
-          <span className='inline-flex items-center gap-2'>
-            <Gem className='size-5' aria-hidden='true' />
-            {t('Vault Dive')}
-          </span>
-        </SectionPageLayout.Title>
-        <SectionPageLayout.Actions>
-          <Button
-            type='button'
-            variant='outline'
-            size='sm'
-            onClick={() => {
-              const viewport = viewportRef.current
-              if (!viewport) return
-              if (document.fullscreenElement) {
-                void document
-                  .exitFullscreen()
-                  .catch((error: unknown) => handleServerError(error))
-                return
-              }
-              void viewport
-                .requestFullscreen()
-                .catch((error: unknown) => handleServerError(error))
-            }}
-          >
-            <Expand className='size-4' aria-hidden='true' />
-            {t('Fullscreen')}
-          </Button>
-        </SectionPageLayout.Actions>
-        <SectionPageLayout.Content>
-          <div
-            ref={viewportRef}
-            className='bg-background flex h-full min-h-0 w-full items-center justify-center overflow-hidden'
-          >
-            <div
-              className='grid max-h-full min-h-0 max-w-full items-stretch'
-              style={{
-                gridTemplateColumns: `${layout.gameWidth}px ${layout.rankingWidth}px`,
-                gap: layout.gap,
-                height: layout.height,
-              }}
-            >
-              <section
-                aria-label={t('Vault arena')}
-                className='flex min-h-0 min-w-0 flex-col gap-2 overflow-hidden rounded-xl border border-[#63542d] bg-[#0d191a] p-2 text-[#edf5ec]'
-              >
-                <dl className='grid shrink-0 grid-cols-5 gap-1.5'>
-                  <div className='min-w-0 rounded-md bg-[#172625] px-1.5 py-1'>
-                    <dt className='truncate text-[9px] text-[#91aaa2]'>
-                      {t('Score')}
-                    </dt>
-                    <dd className='truncate text-lg font-black text-[#ffd66e] tabular-nums'>
-                      {formatNumber(snapshot.score, locale)}
-                    </dd>
-                  </div>
-                  <div className='min-w-0 rounded-md bg-[#172625] px-1.5 py-1'>
-                    <dt className='truncate text-[9px] text-[#91aaa2]'>
-                      {t('Hearts')}
-                    </dt>
-                    <dd
-                      className='flex items-center gap-0.5 text-lg font-black text-[#ff8c82] tabular-nums'
-                      aria-label={t('{{hearts}} hearts remaining', {
-                        hearts: snapshot.hearts,
-                      })}
-                    >
-                      <Heart
-                        className='size-4 fill-current'
-                        aria-hidden='true'
-                      />
-                      {formatNumber(snapshot.hearts, locale)}
-                    </dd>
-                  </div>
-                  <div className='min-w-0 rounded-md bg-[#172625] px-1.5 py-1'>
-                    <dt className='truncate text-[9px] text-[#91aaa2]'>
-                      {t('Layer')}
-                    </dt>
-                    <dd className='truncate text-lg font-black text-[#7de0c1] tabular-nums'>
-                      {formatNumber(snapshot.layer, locale)}/
-                      {formatNumber(VAULT_LAYER_COUNT, locale)}
-                    </dd>
-                  </div>
-                  <div className='min-w-0 rounded-md bg-[#172625] px-1.5 py-1'>
-                    <dt className='truncate text-[9px] text-[#91aaa2]'>
-                      {t('Time remaining')}
-                    </dt>
-                    <dd
-                      className={
-                        snapshot.seconds <= 10 && snapshot.mode === 'playing'
-                          ? 'animate-pulse truncate text-lg font-black text-[#ff8c82] tabular-nums'
-                          : 'truncate text-lg font-black tabular-nums'
-                      }
-                    >
-                      {formatNumber(snapshot.seconds, locale)}
-                    </dd>
-                  </div>
-                  <div className='min-w-0 rounded-md bg-[#172625] px-1.5 py-1'>
-                    <dt className='truncate text-[9px] text-[#91aaa2]'>
-                      {t('Elevator')}
-                    </dt>
-                    <dd
-                      className={
-                        snapshot.elevatorOpen
-                          ? 'truncate text-sm font-black text-[#ffd66e] sm:text-base'
-                          : 'truncate text-sm font-black text-[#91aaa2] sm:text-base'
-                      }
-                    >
-                      {elevatorLabel}
-                    </dd>
-                  </div>
-                </dl>
-                <div className='flex min-h-0 flex-1 items-center justify-center'>
-                  <div className='relative max-h-full w-full overflow-hidden rounded-lg border border-[#63542d] bg-[#071011]'>
-                    <canvas
-                      ref={game.canvasRef}
-                      width={VAULT_WIDTH}
-                      height={VAULT_HEIGHT}
-                      tabIndex={snapshot.mode === 'playing' ? 0 : -1}
-                      aria-label={t(
-                        'Move with the mouse, touch, arrow keys or WASD. Collect vault treasure, avoid security and reach the elevator.'
-                      )}
-                      className='block aspect-[5/3] h-auto w-full touch-none outline-none focus-visible:ring-2 focus-visible:ring-[#ffd66e] focus-visible:ring-inset'
-                      onPointerMove={movePointer}
-                      onPointerEnter={movePointer}
-                      onPointerDown={(event) => {
-                        if (snapshot.mode !== 'playing') return
-                        event.currentTarget.setPointerCapture(event.pointerId)
-                        event.currentTarget.focus({ preventScroll: true })
-                        movePointer(event)
-                      }}
-                      onKeyDown={moveKeyboard}
-                    />
-                    {snapshot.mode !== 'playing' && (
-                      <VaultGameOverlay
-                        snapshot={snapshot}
-                        loading={game.loading}
-                        error={game.error}
-                        available={game.available}
-                        starting={game.starting}
-                        rewardAmount={game.rewardAmount}
-                        compact={compact}
-                        onRequestStart={game.start}
-                        onRetry={game.retry}
-                      />
-                    )}
-                  </div>
-                </div>
-                <footer className='flex shrink-0 flex-col gap-0.5 overflow-hidden text-[10px] leading-tight text-[#91aaa2]'>
-                  <span className='truncate'>
-                    {t(
-                      '{{seconds}} seconds · {{layers}} layers · Once daily · Max {{score}} points',
-                      {
-                        seconds: VAULT_DURATION,
-                        layers: VAULT_LAYER_COUNT,
-                        score: VAULT_MAX_SCORE,
-                      }
-                    )}
-                  </span>
-                  <span className='truncate'>
-                    {t(
-                      'Treasure keeps appearing. Elevators open for the final 5 seconds of each layer; be inside when the countdown ends to descend. Missing it costs one heart.'
-                    )}
-                  </span>
-                  <span className='truncate'>
-                    {t('Mouse / touch / arrow keys / WASD')}
-                  </span>
-                </footer>
-              </section>
-              <GameLeaderboard gameKey={GAME_KEY_VAULT_DIVE} />
-            </div>
+    <GamePage
+      gameKey={GAME_KEY_VAULT_DIVE}
+      title={t('Vault Dive')}
+      icon={Gem}
+      arenaLabel={t('Vault arena')}
+      className='border-[#63542d] bg-[#0d191a] text-[#edf5ec]'
+      playing={playing}
+      hud={
+        <dl className='game-stats grid-cols-5 *:bg-[#172625] [&_dt]:text-[#a9c5bb]'>
+          <div>
+            <dt>{t('Score')}</dt>
+            <dd className='text-[#ffd66e]'>
+              {formatNumber(snapshot.score, locale)}
+            </dd>
           </div>
-        </SectionPageLayout.Content>
-      </SectionPageLayout>
-    </>
+          <div>
+            <dt>{t('Time remaining')}</dt>
+            <dd
+              className={
+                snapshot.seconds <= 10
+                  ? 'text-[#ff8c82] motion-safe:animate-pulse'
+                  : undefined
+              }
+            >
+              {formatNumber(snapshot.seconds, locale)}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('Hearts')}</dt>
+            <dd
+              className='flex items-center justify-center gap-1 text-[#ff8c82]'
+              aria-label={t('{{hearts}} hearts remaining', {
+                hearts: snapshot.hearts,
+              })}
+            >
+              <Heart className='size-4 fill-current' aria-hidden />
+              {formatNumber(snapshot.hearts, locale)}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('Layer')}</dt>
+            <dd className='text-[#7de0c1]'>
+              {formatNumber(snapshot.layer, locale)}/
+              {formatNumber(VAULT_LAYER_COUNT, locale)}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('Elevator')}</dt>
+            <dd
+              className={
+                snapshot.elevatorOpen ? 'text-[#ffd66e]' : 'text-[#a9c5bb]'
+              }
+            >
+              {elevatorLabel}
+            </dd>
+          </div>
+        </dl>
+      }
+      footer={
+        <footer className='game-notes text-[#a9c5bb]'>
+          {!playing && (
+            <span>
+              {t(
+                '{{seconds}} seconds · {{layers}} layers · Once daily · Max {{score}} points',
+                {
+                  seconds: VAULT_DURATION,
+                  layers: VAULT_LAYER_COUNT,
+                  score: VAULT_MAX_SCORE,
+                }
+              )}
+            </span>
+          )}
+          {playing ? (
+            <span>
+              {t(
+                'Treasure keeps appearing. Elevators open for the final 5 seconds of each layer; be inside when the countdown ends to descend. Missing it costs one heart.'
+              )}
+            </span>
+          ) : (
+            <span>{t('Mouse / touch / arrow keys / WASD')}</span>
+          )}
+        </footer>
+      }
+    >
+      <canvas
+        ref={game.canvasRef}
+        width={VAULT_WIDTH}
+        height={VAULT_HEIGHT}
+        tabIndex={playing ? 0 : -1}
+        aria-label={t(
+          'Move with the mouse, touch, arrow keys or WASD. Collect vault treasure, avoid security and reach the elevator.'
+        )}
+        className='touch-none rounded-lg ring-1 ring-[#63542d] outline-none select-none focus-visible:ring-2 focus-visible:ring-[#ffd66e] focus-visible:ring-inset'
+        onPointerMove={movePointer}
+        onPointerEnter={movePointer}
+        onPointerDown={(event) => {
+          if (!playing || !event.isPrimary) return
+          event.currentTarget.setPointerCapture(event.pointerId)
+          event.currentTarget.focus({ preventScroll: true })
+          movePointer(event)
+        }}
+        onKeyDown={moveKeyboard}
+      />
+      {!playing && (
+        <VaultGameOverlay
+          snapshot={snapshot}
+          loading={game.loading}
+          error={game.error}
+          available={game.available}
+          starting={game.starting}
+          rewardAmount={game.rewardAmount}
+          onRequestStart={game.start}
+          onRetry={game.retry}
+        />
+      )}
+    </GamePage>
   )
 }

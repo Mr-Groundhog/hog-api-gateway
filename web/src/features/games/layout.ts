@@ -7,35 +7,53 @@ the Free Software Foundation, either version 3 of the License, or
 (at your option) any later version.
 */
 
-export function fitGameBoard(
-  width: number,
-  height: number,
-  aspectWidth = 5,
-  aspectHeight = 3
-): {
-  gameWidth: number
-  rankingWidth: number
-  gap: number
-  height: number
-} {
-  const gap = width < 640 ? 8 : 16
-  const rankingWidth = Math.min(width * 0.3, width < 640 ? 156 : 260)
-  // Reserve the HUD, controls and panel padding before sizing the arena.
-  const gameWidth = Math.max(
-    0,
-    Math.min(
-      width - rankingWidth - gap,
-      ((height - 120) * aspectWidth) / aspectHeight + 18,
-      918
-    )
+import { useEffect, useRef, useState } from 'react'
+
+import { useMediaQuery } from '@/hooks/use-media-query'
+
+export function useGameLayout(playing: boolean) {
+  const arena = useRef<HTMLElement>(null)
+  const [display, setDisplay] = useState<'auto' | 'full' | 'inline'>('auto')
+  const compact = useMediaQuery(
+    '(max-width: 767px), (max-height: 540px), (pointer: coarse) and (max-width: 1024px)'
   )
+  const immersive =
+    display === 'full' || (display === 'auto' && compact && playing)
+
+  useEffect(() => {
+    if (!immersive) return
+    function change(): void {
+      if (!document.fullscreenElement) setDisplay('inline')
+    }
+    function escape(event: KeyboardEvent): void {
+      if (event.key === 'Escape') change()
+    }
+    document.addEventListener('fullscreenchange', change)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('fullscreenchange', change)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [immersive])
+
+  function toggleFullscreen(): void {
+    const panel = arena.current
+    if (!panel) return
+    if (immersive) {
+      setDisplay('inline')
+      if (document.fullscreenElement === panel) {
+        void document.exitFullscreen().catch(() => undefined)
+      }
+    } else {
+      setDisplay('full')
+      void panel.requestFullscreen?.().catch(() => undefined)
+    }
+    if (playing) panel.querySelector('canvas')?.focus({ preventScroll: true })
+  }
+
   return {
-    gameWidth,
-    rankingWidth,
-    gap,
-    height: Math.max(
-      0,
-      Math.min(height, ((gameWidth - 18) * aspectHeight) / aspectWidth + 120)
-    ),
+    arena,
+    immersive,
+    toggleFullscreen,
   }
 }

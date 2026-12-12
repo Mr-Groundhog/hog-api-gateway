@@ -43,10 +43,10 @@ export function GameGuideDialog(props: GameGuideDialogProps) {
   } else if (props.gameKey === GAME_KEY_STAR_PINBALL) {
     title = t('Star Pinball')
     objective = t(
-      'Light all five stars in a constellation to set off a shockwave. Clear three maps in 50 seconds for up to 8,000 points.'
+      'Hit white stars to score. Each star dims on impact and one dot fills in the center of its group. Clear all five stars in a group for bonus points and a shockwave. Clear all three maps in 50 seconds for 8,000 points.'
     )
     tip = t(
-      'Each direct hit widens the blast, up to two hits. Pass through matching portals and burst before the ball falls out.'
+      'The first two hits per ball expand its blast circle. When the circle covers several white stars, tap to clear them all at once. The ball enters one portal and exits through the other of the same color.'
     )
     controls = t(
       'Drag to aim, release to launch and tap again to burst. Or use the left and right arrows and Space.'
