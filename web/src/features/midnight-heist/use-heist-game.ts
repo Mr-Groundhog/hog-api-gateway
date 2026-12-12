@@ -11,17 +11,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import {
+  GAME_STATUS_QUERY_KEY,
+  gameLeaderboardQueryKey,
+  getGameStatus,
+  settleGame,
+  startGame,
+} from '@/features/games/api'
+import { GAME_KEY_COIN_CAPTURE, type GameStatus } from '@/features/games/types'
 import { getSelf } from '@/lib/api'
 import { handleServerError } from '@/lib/handle-server-error'
 import { useAuthStore } from '@/stores/auth-store'
 
-import {
-  GAME_QUERY_KEY,
-  RANKING_QUERY_KEY,
-  getGameStatus,
-  settleGame,
-  startGame,
-} from './api'
 import {
   CoinCaptureGame,
   GAME_DURATION,
@@ -29,22 +30,27 @@ import {
   GAME_WIDTH,
   type GameSnapshot,
   type GameView,
+  type ServerGame,
 } from './game'
 import { HeistRenderer } from './renderer'
 
 export function useHeistGame() {
   const { t } = useTranslation()
   const client = useQueryClient()
-  const query = useQuery({
-    queryKey: GAME_QUERY_KEY,
-    queryFn: ({ signal }) => getGameStatus(signal),
+  const query = useQuery<GameStatus<ServerGame>>({
+    queryKey: GAME_STATUS_QUERY_KEY,
+    queryFn: ({ signal }) => getGameStatus<ServerGame>(signal),
+    staleTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     meta: { errorToast: false },
   })
   const startMutation = useMutation({
-    mutationFn: startGame,
-    onSuccess: (view) => client.setQueryData(GAME_QUERY_KEY, view),
+    mutationFn: () => startGame<ServerGame>(GAME_KEY_COIN_CAPTURE),
+    onSuccess: (view) => client.setQueryData(GAME_STATUS_QUERY_KEY, view),
+    onError: () => {
+      void client.invalidateQueries({ queryKey: GAME_STATUS_QUERY_KEY })
+    },
     meta: { errorToast: false },
   })
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -132,15 +138,17 @@ export function useHeistGame() {
       try {
         // Only bounded movement is submitted. The backend derives the final
         // score and quota from its own initial state and game rules.
-        const view = await settleGame(
+        const view = await settleGame<ServerGame>(
           current.round.round_id,
           game.movements,
           abort.signal
         )
         if (disposed) return
         controlsRef.current?.receive(view)
-        client.setQueryData(GAME_QUERY_KEY, view)
-        void client.invalidateQueries({ queryKey: RANKING_QUERY_KEY })
+        client.setQueryData(GAME_STATUS_QUERY_KEY, view)
+        void client.invalidateQueries({
+          queryKey: gameLeaderboardQueryKey(GAME_KEY_COIN_CAPTURE),
+        })
         void getSelf()
           .then((response) => {
             if (response.success && response.data) {

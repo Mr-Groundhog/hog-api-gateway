@@ -428,6 +428,16 @@ func SetApiRouter(router *gin.Engine) {
 			coinCaptureWrite.POST("/start", middleware.CoinCaptureStartEnabled(), middleware.CoinCaptureStartRateLimit(), controller.StartCoinCapture)
 			coinCaptureWrite.POST("/settle", controller.SettleCoinCapture)
 		}
+		gameCenterRoute := apiRouter.Group("/games")
+		gameCenterRoute.Use(middleware.DisableCache(), middleware.UserAuth())
+		{
+			gameCenterRoute.GET("/status", controller.GetGameStatus)
+			gameCenterRoute.GET("/leaderboard", controller.GetGameLeaderboard)
+			gameCenterWrite := gameCenterRoute.Group("")
+			gameCenterWrite.Use(middleware.GameCenterBrowserWrite(), middleware.GameCenterRateLimit())
+			gameCenterWrite.POST("/start", middleware.GameCenterStartEnabled(), middleware.GameCenterStartRateLimit(), controller.StartGame)
+			gameCenterWrite.POST("/settle", controller.SettleGame)
+		}
 		welfareAirdropRoute.Use(middleware.UserAuth())
 		{
 			welfareAirdropRoute.GET("/", controller.GetWelfareAirdrops)

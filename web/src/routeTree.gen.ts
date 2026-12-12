@@ -45,6 +45,7 @@ import { Route as AuthenticatedCooperationIndexRouteImport } from './routes/_aut
 import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authenticated/dashboard/index'
 import { Route as AuthenticatedDashboardSectionRouteImport } from './routes/_authenticated/dashboard/$section'
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
+import { Route as AuthenticatedGameCenterIndexRouteImport } from './routes/_authenticated/game-center/index'
 import { Route as AuthenticatedImageStudioIndexRouteImport } from './routes/_authenticated/image-studio/index'
 import { Route as AuthenticatedKeysIndexRouteImport } from './routes/_authenticated/keys/index'
 import { Route as AuthenticatedMidnightHeistIndexRouteImport } from './routes/_authenticated/midnight-heist/index'
@@ -68,6 +69,7 @@ import { Route as AuthenticatedUsageLogsSectionRouteImport } from './routes/_aut
 import { Route as AuthenticatedUsageLogsAuditRouteImport } from './routes/_authenticated/usage-logs/audit'
 import { Route as AuthenticatedUserRankingIndexRouteImport } from './routes/_authenticated/user-ranking/index'
 import { Route as AuthenticatedUsersIndexRouteImport } from './routes/_authenticated/users/index'
+import { Route as AuthenticatedVaultDiveIndexRouteImport } from './routes/_authenticated/vault-dive/index'
 import { Route as AuthenticatedWalletIndexRouteImport } from './routes/_authenticated/wallet/index'
 import { Route as AuthenticatedWelfareAirdropIndexRouteImport } from './routes/_authenticated/welfare-airdrop/index'
 import { Route as PricingModelIdIndexRouteImport } from './routes/pricing/$modelId/index'
@@ -275,6 +277,12 @@ const AuthenticatedErrorsErrorRoute =
     path: '/errors/$error',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedGameCenterIndexRoute =
+  AuthenticatedGameCenterIndexRouteImport.update({
+    id: '/game-center/',
+    path: '/game-center/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedImageStudioIndexRoute =
   AuthenticatedImageStudioIndexRouteImport.update({
     id: '/image-studio/',
@@ -411,6 +419,12 @@ const AuthenticatedUsersIndexRoute = AuthenticatedUsersIndexRouteImport.update({
   path: '/users/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedVaultDiveIndexRoute =
+  AuthenticatedVaultDiveIndexRouteImport.update({
+    id: '/vault-dive/',
+    path: '/vault-dive/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedWalletIndexRoute =
   AuthenticatedWalletIndexRouteImport.update({
     id: '/wallet/',
@@ -569,6 +583,7 @@ export interface FileRoutesByFullPath {
   '/cooperation-management/': typeof AuthenticatedCooperationManagementIndexRoute
   '/cooperation/': typeof AuthenticatedCooperationIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
+  '/game-center/': typeof AuthenticatedGameCenterIndexRoute
   '/image-studio/': typeof AuthenticatedImageStudioIndexRoute
   '/keys/': typeof AuthenticatedKeysIndexRoute
   '/midnight-heist/': typeof AuthenticatedMidnightHeistIndexRoute
@@ -589,6 +604,7 @@ export interface FileRoutesByFullPath {
   '/usage-logs/': typeof AuthenticatedUsageLogsIndexRoute
   '/user-ranking/': typeof AuthenticatedUserRankingIndexRoute
   '/users/': typeof AuthenticatedUsersIndexRoute
+  '/vault-dive/': typeof AuthenticatedVaultDiveIndexRoute
   '/wallet/': typeof AuthenticatedWalletIndexRoute
   '/welfare-airdrop/': typeof AuthenticatedWelfareAirdropIndexRoute
   '/pricing/$modelId/': typeof PricingModelIdIndexRoute
@@ -647,6 +663,7 @@ export interface FileRoutesByTo {
   '/cooperation-management': typeof AuthenticatedCooperationManagementIndexRoute
   '/cooperation': typeof AuthenticatedCooperationIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
+  '/game-center': typeof AuthenticatedGameCenterIndexRoute
   '/image-studio': typeof AuthenticatedImageStudioIndexRoute
   '/keys': typeof AuthenticatedKeysIndexRoute
   '/midnight-heist': typeof AuthenticatedMidnightHeistIndexRoute
@@ -667,6 +684,7 @@ export interface FileRoutesByTo {
   '/usage-logs': typeof AuthenticatedUsageLogsIndexRoute
   '/user-ranking': typeof AuthenticatedUserRankingIndexRoute
   '/users': typeof AuthenticatedUsersIndexRoute
+  '/vault-dive': typeof AuthenticatedVaultDiveIndexRoute
   '/wallet': typeof AuthenticatedWalletIndexRoute
   '/welfare-airdrop': typeof AuthenticatedWelfareAirdropIndexRoute
   '/pricing/$modelId': typeof PricingModelIdIndexRoute
@@ -729,6 +747,7 @@ export interface FileRoutesById {
   '/_authenticated/cooperation-management/': typeof AuthenticatedCooperationManagementIndexRoute
   '/_authenticated/cooperation/': typeof AuthenticatedCooperationIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
+  '/_authenticated/game-center/': typeof AuthenticatedGameCenterIndexRoute
   '/_authenticated/image-studio/': typeof AuthenticatedImageStudioIndexRoute
   '/_authenticated/keys/': typeof AuthenticatedKeysIndexRoute
   '/_authenticated/midnight-heist/': typeof AuthenticatedMidnightHeistIndexRoute
@@ -749,6 +768,7 @@ export interface FileRoutesById {
   '/_authenticated/usage-logs/': typeof AuthenticatedUsageLogsIndexRoute
   '/_authenticated/user-ranking/': typeof AuthenticatedUserRankingIndexRoute
   '/_authenticated/users/': typeof AuthenticatedUsersIndexRoute
+  '/_authenticated/vault-dive/': typeof AuthenticatedVaultDiveIndexRoute
   '/_authenticated/wallet/': typeof AuthenticatedWalletIndexRoute
   '/_authenticated/welfare-airdrop/': typeof AuthenticatedWelfareAirdropIndexRoute
   '/pricing/$modelId/': typeof PricingModelIdIndexRoute
@@ -810,6 +830,7 @@ export interface FileRouteTypes {
     | '/cooperation-management/'
     | '/cooperation/'
     | '/dashboard/'
+    | '/game-center/'
     | '/image-studio/'
     | '/keys/'
     | '/midnight-heist/'
@@ -830,6 +851,7 @@ export interface FileRouteTypes {
     | '/usage-logs/'
     | '/user-ranking/'
     | '/users/'
+    | '/vault-dive/'
     | '/wallet/'
     | '/welfare-airdrop/'
     | '/pricing/$modelId/'
@@ -888,6 +910,7 @@ export interface FileRouteTypes {
     | '/cooperation-management'
     | '/cooperation'
     | '/dashboard'
+    | '/game-center'
     | '/image-studio'
     | '/keys'
     | '/midnight-heist'
@@ -908,6 +931,7 @@ export interface FileRouteTypes {
     | '/usage-logs'
     | '/user-ranking'
     | '/users'
+    | '/vault-dive'
     | '/wallet'
     | '/welfare-airdrop'
     | '/pricing/$modelId'
@@ -969,6 +993,7 @@ export interface FileRouteTypes {
     | '/_authenticated/cooperation-management/'
     | '/_authenticated/cooperation/'
     | '/_authenticated/dashboard/'
+    | '/_authenticated/game-center/'
     | '/_authenticated/image-studio/'
     | '/_authenticated/keys/'
     | '/_authenticated/midnight-heist/'
@@ -989,6 +1014,7 @@ export interface FileRouteTypes {
     | '/_authenticated/usage-logs/'
     | '/_authenticated/user-ranking/'
     | '/_authenticated/users/'
+    | '/_authenticated/vault-dive/'
     | '/_authenticated/wallet/'
     | '/_authenticated/welfare-airdrop/'
     | '/pricing/$modelId/'
@@ -1287,6 +1313,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedErrorsErrorRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/game-center/': {
+      id: '/_authenticated/game-center/'
+      path: '/game-center'
+      fullPath: '/game-center/'
+      preLoaderRoute: typeof AuthenticatedGameCenterIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/image-studio/': {
       id: '/_authenticated/image-studio/'
       path: '/image-studio'
@@ -1446,6 +1479,13 @@ declare module '@tanstack/react-router' {
       path: '/users'
       fullPath: '/users/'
       preLoaderRoute: typeof AuthenticatedUsersIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/vault-dive/': {
+      id: '/_authenticated/vault-dive/'
+      path: '/vault-dive'
+      fullPath: '/vault-dive/'
+      preLoaderRoute: typeof AuthenticatedVaultDiveIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/wallet/': {
@@ -1695,6 +1735,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCooperationManagementIndexRoute: typeof AuthenticatedCooperationManagementIndexRoute
   AuthenticatedCooperationIndexRoute: typeof AuthenticatedCooperationIndexRoute
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
+  AuthenticatedGameCenterIndexRoute: typeof AuthenticatedGameCenterIndexRoute
   AuthenticatedImageStudioIndexRoute: typeof AuthenticatedImageStudioIndexRoute
   AuthenticatedKeysIndexRoute: typeof AuthenticatedKeysIndexRoute
   AuthenticatedMidnightHeistIndexRoute: typeof AuthenticatedMidnightHeistIndexRoute
@@ -1714,6 +1755,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedUsageLogsIndexRoute: typeof AuthenticatedUsageLogsIndexRoute
   AuthenticatedUserRankingIndexRoute: typeof AuthenticatedUserRankingIndexRoute
   AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
+  AuthenticatedVaultDiveIndexRoute: typeof AuthenticatedVaultDiveIndexRoute
   AuthenticatedWalletIndexRoute: typeof AuthenticatedWalletIndexRoute
   AuthenticatedWelfareAirdropIndexRoute: typeof AuthenticatedWelfareAirdropIndexRoute
   AuthenticatedOauthPluginKeyCallbackRoute: typeof AuthenticatedOauthPluginKeyCallbackRoute
@@ -1734,6 +1776,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
     AuthenticatedCooperationManagementIndexRoute,
   AuthenticatedCooperationIndexRoute: AuthenticatedCooperationIndexRoute,
   AuthenticatedDashboardIndexRoute: AuthenticatedDashboardIndexRoute,
+  AuthenticatedGameCenterIndexRoute: AuthenticatedGameCenterIndexRoute,
   AuthenticatedImageStudioIndexRoute: AuthenticatedImageStudioIndexRoute,
   AuthenticatedKeysIndexRoute: AuthenticatedKeysIndexRoute,
   AuthenticatedMidnightHeistIndexRoute: AuthenticatedMidnightHeistIndexRoute,
@@ -1757,6 +1800,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedUsageLogsIndexRoute: AuthenticatedUsageLogsIndexRoute,
   AuthenticatedUserRankingIndexRoute: AuthenticatedUserRankingIndexRoute,
   AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,
+  AuthenticatedVaultDiveIndexRoute: AuthenticatedVaultDiveIndexRoute,
   AuthenticatedWalletIndexRoute: AuthenticatedWalletIndexRoute,
   AuthenticatedWelfareAirdropIndexRoute: AuthenticatedWelfareAirdropIndexRoute,
   AuthenticatedOauthPluginKeyCallbackRoute:

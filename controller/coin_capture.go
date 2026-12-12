@@ -39,6 +39,10 @@ func StartCoinCapture(c *gin.Context) {
 	}
 	view, err := model.StartCoinCaptureRound(c.GetInt("id"), time.Now())
 	if err != nil {
+		if errors.Is(err, model.ErrGameAlreadySelected) {
+			common.ApiErrorStatus(c, http.StatusConflict, err)
+			return
+		}
 		common.SysError(common.LogText("coin capture start failed: %s", err.Error()))
 		common.ApiError(c, common.NewMessage("Failed to start the game"))
 		return
@@ -59,6 +63,10 @@ func SettleCoinCapture(c *gin.Context) {
 	if err != nil {
 		if errors.Is(err, model.ErrCoinCaptureInput) || errors.Is(err, model.ErrCoinCaptureNotFound) || errors.Is(err, model.ErrCoinCaptureNotFinished) {
 			common.ApiError(c, err)
+			return
+		}
+		if errors.Is(err, model.ErrCoinCaptureConflict) {
+			common.ApiErrorStatus(c, http.StatusConflict, err)
 			return
 		}
 		common.ApiError(c, common.NewMessage("Failed to settle the game; please retry"))

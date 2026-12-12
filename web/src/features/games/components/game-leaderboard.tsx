@@ -19,14 +19,21 @@ import { toIntlLocale } from '@/i18n/languages'
 import { formatNumber } from '@/lib/format'
 import { getServerErrorMessage } from '@/lib/server-error-message'
 
-import { getPlayerRankings, RANKING_QUERY_KEY } from './api'
+import { gameLeaderboardQueryKey, getGameLeaderboard } from '../api'
+import type { GameKey } from '../types'
 
-export const PlayerLeaderboard = memo(function PlayerLeaderboard() {
+type GameLeaderboardProps = {
+  gameKey: GameKey
+}
+
+export const GameLeaderboard = memo(function GameLeaderboard(
+  props: GameLeaderboardProps
+) {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const query = useQuery({
-    queryKey: RANKING_QUERY_KEY,
-    queryFn: ({ signal }) => getPlayerRankings(signal),
+    queryKey: gameLeaderboardQueryKey(props.gameKey),
+    queryFn: ({ signal }) => getGameLeaderboard(props.gameKey, signal),
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     meta: { errorToast: false },

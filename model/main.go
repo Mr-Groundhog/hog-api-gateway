@@ -400,7 +400,7 @@ func migrateDB() error {
 		&ProbeGuardLog{},
 		&WelfareAirdrop{},
 		&WelfareAirdropClaim{},
-		&CoinCaptureRound{},
+		&GameRound{},
 		&GithubStarRewardClaim{},
 		&GithubStargazer{},
 		&GithubStarAuditLog{},
@@ -414,6 +414,9 @@ func migrateDB() error {
 		&Proxy{},
 	)
 	if err != nil {
+		return err
+	}
+	if err := InitializeGameRounds(); err != nil {
 		return err
 	}
 	if err := InitializeUserAuthVersions(); err != nil {
@@ -493,7 +496,7 @@ func migrateDBFast() error {
 		{&ProbeGuardLog{}, "ProbeGuardLog"},
 		{&WelfareAirdrop{}, "WelfareAirdrop"},
 		{&WelfareAirdropClaim{}, "WelfareAirdropClaim"},
-		{&CoinCaptureRound{}, "CoinCaptureRound"},
+		{&GameRound{}, "GameRound"},
 		{&GithubStarRewardClaim{}, "GithubStarRewardClaim"},
 		{&GithubStargazer{}, "GithubStargazer"},
 		{&GithubStarAuditLog{}, "GithubStarAuditLog"},
@@ -527,6 +530,9 @@ func migrateDBFast() error {
 		if err != nil {
 			return err
 		}
+	}
+	if err := InitializeGameRounds(); err != nil {
+		return err
 	}
 	if err := InitializeUserAuthVersions(); err != nil {
 		return err

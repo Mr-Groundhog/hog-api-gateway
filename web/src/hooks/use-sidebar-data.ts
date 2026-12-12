@@ -164,8 +164,9 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             badgeTone: 'attention',
           },
           {
-            title: t('Coin Capture Operation'),
-            url: '/midnight-heist',
+            title: t('Game Center'),
+            url: '/game-center',
+            activeUrls: ['/midnight-heist', '/vault-dive'],
             icon: Gamepad2,
           },
           {

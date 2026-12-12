@@ -7,6 +7,12 @@ the Free Software Foundation, either version 3 of the License, or
 (at your option) any later version.
 */
 
+import {
+  GAME_KEY_COIN_CAPTURE,
+  type GameMovement,
+  type GameStatus,
+} from '@/features/games/types'
+
 export const GAME_WIDTH = 900
 export const GAME_HEIGHT = 540
 export const GAME_DURATION = 50
@@ -80,39 +86,14 @@ export type ServerGame = {
   itemAt: number
 }
 export type GameSnapshot = {
-  mode: 'ready' | 'playing' | 'settling' | 'over'
+  mode: 'ready' | 'playing' | 'settling' | 'over' | 'locked'
   score: number
   seconds: number
   multiplier: number
   status: 'safe' | 'caught' | 'smoke' | 'magnet'
   coinsCollected: number
 }
-export type GameRound = {
-  round_id: string
-  game_day: string
-  display_name: string
-  status: 1 | 2
-  score: number
-  reward_cents: number
-  quota: number
-  sequence: number
-  started_at: number
-  settled_at: number
-  top_up_id: number
-}
-export type GameView = {
-  round: GameRound | null
-  game?: ServerGame
-  server_time: number
-  reward_amount: string
-}
-export type PlayerRanking = {
-  round_id: string
-  display_name: string
-  score: number
-}
-
-export type GameMovement = { elapsed_ms: number; x: number; y: number }
+export type GameView = GameStatus<ServerGame>
 
 /** Local gameplay; the server independently replays movement at settlement. */
 export class CoinCaptureGame {
@@ -149,6 +130,10 @@ export class CoinCaptureGame {
     this.clockAt = this.lastFrame = now
     if (!view.round) {
       this.mode = 'ready'
+      return
+    }
+    if (view.round.game_key !== GAME_KEY_COIN_CAPTURE) {
+      this.mode = 'locked'
       return
     }
     if (view.round.status === 2) {

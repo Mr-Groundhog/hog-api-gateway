@@ -14,12 +14,16 @@ import {
   requireServerSuccess,
 } from '@/lib/server-error-message'
 
-import type { GameMovement, GameView, PlayerRanking } from './game'
+import type { GameKey, GameMovement, GameStatus, PlayerRanking } from './types'
 
 type Response<T> = { success: boolean; message: string; data: T }
-const headers = { 'X-Coin-Capture': '1' }
-export const GAME_QUERY_KEY = ['coin-capture', 'status'] as const
-export const RANKING_QUERY_KEY = ['coin-capture', 'leaderboard'] as const
+
+const gameHeaders = { 'X-Game-Center': '1' }
+
+export const GAME_STATUS_QUERY_KEY = ['game-center', 'status'] as const
+
+export const gameLeaderboardQueryKey = (gameKey: GameKey) =>
+  ['game-center', 'leaderboard', gameKey] as const
 
 async function requestGame<T>(
   url: string,
@@ -62,33 +66,42 @@ async function requestGame<T>(
   }
 }
 
-export async function getGameStatus(signal?: AbortSignal): Promise<GameView> {
-  return requestGame('/api/coin-capture/status', { method: 'GET', signal })
+export async function getGameStatus<TGame = unknown>(
+  signal?: AbortSignal
+): Promise<GameStatus<TGame>> {
+  return requestGame('/api/games/status', { method: 'GET', signal })
 }
 
-export async function getPlayerRankings(
+export async function getGameLeaderboard(
+  gameKey: GameKey,
   signal?: AbortSignal
 ): Promise<PlayerRanking[]> {
-  return requestGame('/api/coin-capture/leaderboard', { method: 'GET', signal })
-}
-
-export async function startGame(): Promise<GameView> {
-  return requestGame('/api/coin-capture/start', {
-    method: 'POST',
-    data: {},
-    headers,
+  return requestGame('/api/games/leaderboard', {
+    method: 'GET',
+    params: { game: gameKey },
+    signal,
   })
 }
 
-export async function settleGame(
+export async function startGame<TGame = unknown>(
+  gameKey: GameKey
+): Promise<GameStatus<TGame>> {
+  return requestGame<GameStatus<TGame>>('/api/games/start', {
+    method: 'POST',
+    data: { game_key: gameKey },
+    headers: gameHeaders,
+  })
+}
+
+export async function settleGame<TGame = unknown>(
   roundId: string,
   movements: GameMovement[],
   signal: AbortSignal
-): Promise<GameView> {
-  return requestGame('/api/coin-capture/settle', {
+): Promise<GameStatus<TGame>> {
+  return requestGame<GameStatus<TGame>>('/api/games/settle', {
     method: 'POST',
     data: { round_id: roundId, movements },
-    headers,
+    headers: gameHeaders,
     signal,
   })
 }

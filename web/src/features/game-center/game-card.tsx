@@ -1,0 +1,230 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+*/
+
+import {
+  CheckCircle2,
+  ChevronRight,
+  Coins,
+  Gem,
+  LockKeyhole,
+  Play,
+} from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
+
+import type { GameCardState } from '../games/availability'
+import type { GameKey } from '../games/types'
+
+type GameCardProps = {
+  gameKey: GameKey
+  title: string
+  tagline: string
+  duration: string
+  mechanic: string
+  state: GameCardState
+  score?: number
+  rewardAmount?: string
+  pending: boolean
+  onAction: () => void
+}
+
+const theme = {
+  coin_capture: {
+    edge: 'border-emerald-400/25',
+    wash: 'from-[#102c29] via-[#14251f] to-[#191812]',
+    glow: 'bg-emerald-300/20',
+    accent: 'text-[#f2ce79]',
+    badge: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200',
+  },
+  vault_dive: {
+    edge: 'border-amber-400/25',
+    wash: 'from-[#2a1810] via-[#211516] to-[#17121c]',
+    glow: 'bg-rose-300/20',
+    accent: 'text-[#ffd47d]',
+    badge: 'border-rose-400/30 bg-rose-400/10 text-rose-200',
+  },
+} as const
+
+function CoinArt() {
+  const coins = [
+    [18, 24, 12],
+    [38, 64, 8],
+    [67, 30, 10],
+    [80, 72, 14],
+    [50, 45, 17],
+  ] as const
+  return (
+    <div className='absolute inset-0 overflow-hidden' aria-hidden='true'>
+      <div className='absolute -top-14 -right-8 size-44 rounded-full bg-emerald-300/15 blur-2xl' />
+      <div className='absolute top-8 left-3 h-44 w-12 -rotate-12 rounded-full bg-[#f1cf79]/16 blur-xl' />
+      {coins.map(([left, top, size]) => (
+        <span
+          key={`${left}-${top}`}
+          className='absolute rounded-full border border-[#f7df9a]/70 bg-[#d5a943] shadow-[0_0_18px_rgba(242,206,121,.35)]'
+          style={{
+            left: `${left}%`,
+            top: `${top}%`,
+            width: size,
+            height: size,
+          }}
+        >
+          <span className='absolute inset-[26%] rounded-full border border-[#fff1bd]/80 bg-[#f4d781]' />
+        </span>
+      ))}
+      <span className='absolute top-[8%] left-[43%] h-36 w-28 origin-top rotate-[18deg] rounded-b-full bg-gradient-to-b from-amber-200/28 to-transparent' />
+      <Coins className='absolute right-4 bottom-4 size-16 text-emerald-100/15' />
+    </div>
+  )
+}
+
+function VaultArt() {
+  return (
+    <div className='absolute inset-0 overflow-hidden' aria-hidden='true'>
+      <div className='absolute -top-10 -left-8 size-44 rounded-full bg-amber-300/15 blur-2xl' />
+      <div className='absolute -right-8 -bottom-12 size-48 rounded-full bg-rose-400/15 blur-2xl' />
+      <span className='absolute top-6 left-[15%] size-3 rotate-45 bg-[#ffcf73] shadow-[0_0_16px_rgba(255,207,115,.8)]' />
+      <span className='absolute top-[42%] left-[63%] size-4 rotate-45 bg-[#f18dca] shadow-[0_0_18px_rgba(241,141,202,.75)]' />
+      <span className='absolute top-[62%] left-[27%] size-3 rotate-45 bg-[#7ce1cc] shadow-[0_0_16px_rgba(124,225,204,.7)]' />
+      <span className='absolute top-[20%] left-[73%] size-2 rotate-45 bg-white/80' />
+      <div className='absolute right-6 bottom-0 h-28 w-20 rounded-t-md border border-amber-200/25 bg-gradient-to-b from-amber-200/18 to-transparent'>
+        <span className='absolute top-5 left-1/2 h-12 w-px -translate-x-1/2 bg-amber-100/35' />
+        <span className='absolute inset-x-5 top-1/2 h-px bg-amber-100/35' />
+      </div>
+      <div className='absolute bottom-6 left-4 flex gap-1.5'>
+        <span className='h-1.5 w-14 rounded-full bg-[#ff7068]/40' />
+        <span className='h-1.5 w-7 rounded-full bg-[#ff7068]/20' />
+      </div>
+      <Gem className='absolute top-4 left-4 size-14 text-amber-100/10' />
+    </div>
+  )
+}
+
+export function GameCard(props: GameCardProps) {
+  const { t } = useTranslation()
+  const colors = theme[props.gameKey]
+  let actionLabel = t('Choose game')
+  let actionIcon = <Play className='size-4' aria-hidden='true' />
+  if (props.state === 'playing') {
+    actionLabel = t('Continue run')
+    actionIcon = <ChevronRight className='size-4' aria-hidden='true' />
+  } else if (props.state === 'completed') {
+    actionLabel = t('View result')
+    actionIcon = <CheckCircle2 className='size-4' aria-hidden='true' />
+  } else if (props.state === 'locked') {
+    actionLabel = t('Locked until tomorrow')
+    actionIcon = <LockKeyhole className='size-4' aria-hidden='true' />
+  }
+
+  return (
+    <Card
+      className={cn(
+        'gap-0 overflow-hidden border py-0 shadow-none',
+        colors.edge,
+        props.state === 'locked' && 'opacity-70'
+      )}
+    >
+      <div
+        className={cn(
+          'relative h-36 overflow-hidden border-b bg-gradient-to-br',
+          colors.edge,
+          colors.wash
+        )}
+      >
+        {props.gameKey === 'vault_dive' ? <VaultArt /> : <CoinArt />}
+        <div className='relative flex h-full flex-col justify-between p-4'>
+          <div className='flex items-start justify-between gap-3'>
+            <span className='grid size-10 place-items-center rounded-xl border border-white/15 bg-black/20 text-white backdrop-blur-sm'>
+              {props.gameKey === 'vault_dive' ? (
+                <Gem className='size-5' aria-hidden='true' />
+              ) : (
+                <Coins className='size-5' aria-hidden='true' />
+              )}
+            </span>
+            <Badge className={colors.badge}>
+              {props.state === 'available' && t('Ready')}
+              {props.state === 'playing' && t('In progress')}
+              {props.state === 'completed' && t('Completed')}
+              {props.state === 'locked' && t('Locked')}
+            </Badge>
+          </div>
+          <div>
+            <h3 className='text-xl font-black tracking-tight text-white'>
+              {props.title}
+            </h3>
+            <p className='mt-1 max-w-[28rem] text-xs leading-relaxed text-white/65'>
+              {props.tagline}
+            </p>
+          </div>
+        </div>
+      </div>
+      <div className='flex flex-1 flex-col gap-4 p-4'>
+        <dl className='grid grid-cols-2 gap-3 text-xs'>
+          <div className='bg-muted/30 rounded-lg border px-3 py-2'>
+            <dt className='text-muted-foreground'>{t('Run length')}</dt>
+            <dd className='mt-1 font-semibold'>{props.duration}</dd>
+          </div>
+          <div className='bg-muted/30 rounded-lg border px-3 py-2'>
+            <dt className='text-muted-foreground'>{t('Core mechanic')}</dt>
+            <dd className='mt-1 font-semibold'>{props.mechanic}</dd>
+          </div>
+        </dl>
+        {props.state === 'completed' ? (
+          <div className='grid grid-cols-2 gap-3 rounded-lg border border-emerald-400/20 bg-emerald-400/5 px-3 py-2.5'>
+            <div>
+              <p className='text-muted-foreground text-[11px]'>{t('Score')}</p>
+              <p className='mt-0.5 text-lg font-black tabular-nums'>
+                {props.score ?? 0}
+              </p>
+            </div>
+            <div>
+              <p className='text-muted-foreground text-[11px]'>
+                {t('Quota earned')}
+              </p>
+              <p className='mt-0.5 text-lg font-black text-emerald-600 tabular-nums dark:text-emerald-400'>
+                {props.rewardAmount ?? '0.00'}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <p className='text-muted-foreground text-xs'>
+            {props.state === 'locked'
+              ? t('Another game was selected for today’s attempt.')
+              : t(
+                  'Choose carefully: starting a game uses today’s only attempt.'
+                )}
+          </p>
+        )}
+        <Button
+          type='button'
+          size='lg'
+          variant={props.state === 'locked' ? 'outline' : 'default'}
+          className={cn(
+            'mt-auto w-full font-bold',
+            props.state === 'available' &&
+              props.gameKey === 'vault_dive' &&
+              'bg-[#8a5d18] text-white hover:bg-[#a36e1e]',
+            props.state === 'available' &&
+              props.gameKey === 'coin_capture' &&
+              'bg-[#1d6658] text-white hover:bg-[#25796a]'
+          )}
+          disabled={props.state === 'locked' || props.pending}
+          onClick={props.onAction}
+          aria-label={`${actionLabel}: ${props.title}`}
+        >
+          {props.pending ? t('Starting...') : actionLabel}
+          {!props.pending && actionIcon}
+        </Button>
+      </div>
+    </Card>
+  )
+}
