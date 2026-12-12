@@ -214,3 +214,57 @@ func TestRegistrationCodeApplicationWorkflow(t *testing.T) {
 	_, err = LookupRegistrationCodeApplication(ctx, third, now.Add(32*24*time.Hour))
 	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
 }
+
+func TestListRegistrationCodeApplicationsOrdersPendingFirst(t *testing.T) {
+	db := openRegistrationApplicationDatabase(t)
+	now := time.Unix(1_800_000_000, 0)
+	applications := []RegistrationCodeApplication{
+		{Id: strings.Repeat("1", 64), Email: "sent@example.com", Purpose: "sent", Status: RegistrationApplicationSent, SubmittedAt: now.Add(4 * time.Minute).Unix()},
+		{Id: strings.Repeat("2", 64), Email: "pending-new@example.com", Purpose: "pending-new", Status: RegistrationApplicationPending, SubmittedAt: now.Add(3 * time.Minute).Unix()},
+		{Id: strings.Repeat("3", 64), Email: "rejected@example.com", Purpose: "rejected", Status: RegistrationApplicationRejected, SubmittedAt: now.Add(2 * time.Minute).Unix()},
+		{Id: strings.Repeat("4", 64), Email: "pending-old@example.com", Purpose: "pending-old", Status: RegistrationApplicationPending, SubmittedAt: now.Add(time.Minute).Unix()},
+	}
+	for i := range applications {
+		require.NoError(t, db.Create(&applications[i]).Error)
+	}
+
+	items, total, err := ListRegistrationCodeApplications(t.Context(), "", "", 0, 10)
+	require.NoError(t, err)
+	assert.EqualValues(t, len(applications), total)
+	require.Len(t, items, len(applications))
+	assert.Equal(t, []string{
+		"pending-new@example.com",
+		"pending-old@example.com",
+		"sent@example.com",
+		"rejected@example.com",
+	}, []string{items[0].Email, items[1].Email, items[2].Email, items[3].Email})
+}
+
+func TestDeleteRegistrationCodeApplicationRemovesLookupAndProtectsDelivery(t *testing.T) {
+	db := openRegistrationApplicationDatabase(t)
+	now := time.Unix(1_800_000_000, 0)
+	application := RegistrationCodeApplication{
+		Id: strings.Repeat("a", 64), Email: "delete@example.com", Purpose: "delete me",
+		Language: "en", Status: RegistrationApplicationPending, SubmittedAt: now.Unix(),
+	}
+	receipt := RegistrationCodeApplicationReceipt{
+		Digest: application.Id, ExpiresAt: now.Add(registrationApplicationReceiptLifetime).Unix(),
+	}
+	require.NoError(t, db.Create(&application).Error)
+	require.NoError(t, db.Create(&receipt).Error)
+
+	deleted, err := DeleteRegistrationCodeApplication(t.Context(), application.Id)
+	require.NoError(t, err)
+	assert.Equal(t, application.Id, deleted.Id)
+	assert.ErrorIs(t, db.First(&RegistrationCodeApplication{}, "id = ?", application.Id).Error, gorm.ErrRecordNotFound)
+	assert.ErrorIs(t, db.First(&RegistrationCodeApplicationReceipt{}, "digest = ?", receipt.Digest).Error, gorm.ErrRecordNotFound)
+
+	sending := RegistrationCodeApplication{
+		Id: strings.Repeat("b", 64), Email: "sending@example.com", Purpose: "currently sending",
+		Language: "en", Status: RegistrationApplicationSending, SubmittedAt: now.Unix(),
+	}
+	require.NoError(t, db.Create(&sending).Error)
+	_, err = DeleteRegistrationCodeApplication(t.Context(), sending.Id)
+	assert.ErrorIs(t, err, ErrRegistrationApplicationState)
+	require.NoError(t, db.First(&RegistrationCodeApplication{}, "id = ?", sending.Id).Error)
+}

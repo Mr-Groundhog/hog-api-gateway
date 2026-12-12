@@ -410,6 +410,7 @@ func SetApiRouter(router *gin.Engine) {
 			registrationCodeRoute.GET("/search", controller.SearchRegistrationCodes)
 			registrationCodeRoute.GET("/applications", middleware.DisableCache(), controller.ListRegistrationCodeApplications)
 			registrationCodeRoute.POST("/applications/:id/:action", middleware.DisableCache(), controller.ReviewRegistrationCodeApplication)
+			registrationCodeRoute.DELETE("/applications/:id", middleware.DisableCache(), controller.DeleteRegistrationCodeApplication)
 			registrationCodeRoute.GET("/:id", controller.GetRegistrationCode)
 			registrationCodeRoute.POST("/", controller.AddRegistrationCode)
 			registrationCodeRoute.PUT("/", controller.UpdateRegistrationCode)

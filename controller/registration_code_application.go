@@ -117,6 +117,35 @@ func ListRegistrationCodeApplications(c *gin.Context) {
 	common.ApiSuccess(c, page)
 }
 
+func DeleteRegistrationCodeApplication(c *gin.Context) {
+	id := c.Param("id")
+	if len(id) != 64 {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid parameters"))
+		return
+	}
+	if _, err := hex.DecodeString(id); err != nil {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid parameters"))
+		return
+	}
+	application, err := model.DeleteRegistrationCodeApplication(c.Request.Context(), id)
+	if err != nil {
+		switch {
+		case errors.Is(err, model.ErrRegistrationApplicationState):
+			common.ApiErrorStatus(c, http.StatusConflict, common.NewMessage("The application is currently being sent and cannot be deleted"))
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			common.ApiErrorStatus(c, http.StatusNotFound, common.NewMessage("Registration code application not found"))
+		default:
+			common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("Failed to delete the application"))
+		}
+		return
+	}
+	recordManageAudit(c, "registration_code_application.delete", map[string]any{
+		"application_id": id,
+		"status":         application.Status,
+	})
+	common.ApiSuccess(c, gin.H{})
+}
+
 func ReviewRegistrationCodeApplication(c *gin.Context) {
 	id, action := c.Param("id"), c.Param("action")
 	if len(id) != 64 {

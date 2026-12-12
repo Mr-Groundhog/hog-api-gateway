@@ -46,6 +46,10 @@ export type RegistrationApplicationAction = 'approve' | 'reject' | 'resend'
 
 type Response<T> = { success: boolean; data?: T; message?: string }
 
+export const registrationApplicationQueryKey = [
+  'registration-code-applications',
+]
+
 const applicationPath = '/api/registration-code/application'
 const reviewPath = '/api/registration-code/applications'
 
@@ -106,4 +110,11 @@ export async function reviewRegistrationApplication(
     Response<{ status: RegistrationApplicationStatus }>
   >(`${reviewPath}/${encodeURIComponent(id)}/${action}`)
   return getData(data)
+}
+
+export async function deleteRegistrationApplication(id: string) {
+  const { data } = await api.delete<Response<Record<string, never>>>(
+    `${reviewPath}/${encodeURIComponent(id)}`
+  )
+  requireServerSuccess(data)
 }

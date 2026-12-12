@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { PendingApplicationBadge } from '@/features/registration-code-application/components/pending-application-badge'
 import { RegistrationCodes } from '@/features/registration-codes'
 import { AdminCampaigns } from '@/features/welfare-airdrop/admin-campaigns'
 
@@ -49,6 +50,7 @@ export function Redemptions() {
                 </TabsTrigger>
                 <TabsTrigger value='registration'>
                   {t('Registration Codes')}
+                  <PendingApplicationBadge />
                 </TabsTrigger>
               </TabsList>
             </div>

@@ -191,8 +191,31 @@ func ListRegistrationCodeApplications(ctx context.Context, keyword, status strin
 		return nil, 0, err
 	}
 	applications := make([]RegistrationCodeApplication, 0)
-	err := query.Order("submitted_at DESC, id DESC").Offset(start).Limit(count).Find(&applications).Error
+	err := query.Order("CASE WHEN status = 'pending' THEN 0 ELSE 1 END ASC, submitted_at DESC, id DESC").
+		Offset(start).Limit(count).Find(&applications).Error
 	return applications, total, err
+}
+
+func DeleteRegistrationCodeApplication(ctx context.Context, id string) (RegistrationCodeApplication, error) {
+	var application RegistrationCodeApplication
+	err := DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Take(&application, "id = ?", id).Error; err != nil {
+			return err
+		}
+		if application.Status == RegistrationApplicationSending {
+			return ErrRegistrationApplicationState
+		}
+		result := tx.Where("id = ? AND status <> ?", id, RegistrationApplicationSending).
+			Delete(&RegistrationCodeApplication{})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return ErrRegistrationApplicationState
+		}
+		return tx.Where("digest = ?", id).Delete(&RegistrationCodeApplicationReceipt{}).Error
+	})
+	return application, err
 }
 
 func RejectRegistrationCodeApplication(ctx context.Context, id string, reviewer int, now time.Time) error {

@@ -27,11 +27,12 @@ import type {
   ColumnFiltersState,
   PaginationState,
 } from '@tanstack/react-table'
-import { RefreshCw } from 'lucide-react'
+import { RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { DataTablePage, useDataTable } from '@/components/data-table'
 import { Dialog } from '@/components/dialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -41,14 +42,14 @@ import { formatNumber, formatTimestamp } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
 
 import {
+  deleteRegistrationApplication,
   getRegistrationApplications,
+  registrationApplicationQueryKey,
   reviewRegistrationApplication,
   type RegistrationApplication,
   type RegistrationApplicationAction,
   type RegistrationApplicationStatus,
 } from '../api'
-
-const applicationQueryKey = ['registration-code-applications']
 
 export function ApplicationReviewTable() {
   const { t } = useTranslation()
@@ -60,6 +61,8 @@ export function ApplicationReviewTable() {
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
   const [globalFilter, setGlobalFilter] = useState('')
   const [selected, setSelected] = useState<RegistrationApplication | null>(null)
+  const [deleteTarget, setDeleteTarget] =
+    useState<RegistrationApplication | null>(null)
   const filter = columnFilters.find((item) => item.id === 'status')?.value
   const status =
     Array.isArray(filter) && typeof filter[0] === 'string'
@@ -68,7 +71,12 @@ export function ApplicationReviewTable() {
   const keyword = globalFilter.trim()
 
   const applications = useQuery({
-    queryKey: [...applicationQueryKey, pagination, keyword, status],
+    queryKey: [
+      ...registrationApplicationQueryKey,
+      pagination,
+      keyword,
+      status,
+    ],
     queryFn: ({ signal }) =>
       getRegistrationApplications(
         {
@@ -106,7 +114,21 @@ export function ApplicationReviewTable() {
       handleServerError(error, t('Failed to update the application')),
     onSettled: () =>
       queryClient.invalidateQueries({
-        queryKey: applicationQueryKey,
+        queryKey: registrationApplicationQueryKey,
+      }),
+  })
+  const remove = useMutation({
+    mutationFn: (id: string) => deleteRegistrationApplication(id),
+    meta: { errorToast: false },
+    onSuccess: () => {
+      setDeleteTarget(null)
+      toast.success(t('Application deleted'))
+    },
+    onError: (error) =>
+      handleServerError(error, t('Failed to delete the application')),
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: registrationApplicationQueryKey,
       }),
   })
 
@@ -156,13 +178,24 @@ export function ApplicationReviewTable() {
       id: 'actions',
       header: t('Actions'),
       cell: ({ row }) => (
-        <Button
-          variant='outline'
-          size='sm'
-          onClick={() => setSelected(row.original)}
-        >
-          {t('View details')}
-        </Button>
+        <div className='flex items-center gap-2'>
+          <Button
+            variant='outline'
+            size='sm'
+            onClick={() => setSelected(row.original)}
+          >
+            {t('View details')}
+          </Button>
+          <Button
+            variant='outline'
+            size='sm'
+            className='text-destructive hover:text-destructive'
+            onClick={() => setDeleteTarget(row.original)}
+          >
+            <Trash2 aria-hidden='true' />
+            {t('Delete')}
+          </Button>
+        </div>
       ),
     },
   ]
@@ -312,6 +345,23 @@ export function ApplicationReviewTable() {
             )}
           </div>
         </Dialog>
+      )}
+      {deleteTarget && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !remove.isPending) setDeleteTarget(null)
+          }}
+          title={t('Delete application')}
+          desc={t(
+            'This permanently deletes the application from {{email}}. Issued registration codes are not affected.',
+            { email: deleteTarget.email }
+          )}
+          destructive
+          isLoading={remove.isPending}
+          confirmText={t('Delete')}
+          handleConfirm={() => remove.mutate(deleteTarget.id)}
+        />
       )}
     </>
   )

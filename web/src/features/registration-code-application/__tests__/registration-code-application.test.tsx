@@ -34,6 +34,7 @@ import { STATUS_QUERY_KEY } from '@/lib/status-query'
 import { RegistrationCodeApplicationPage } from '..'
 import { getRegistrationApplications } from '../api'
 import { ApplicationReviewTable } from '../components/application-review-table'
+import { PendingApplicationBadge } from '../components/pending-application-badge'
 
 async function renderApplicationPage(registrationCodeEnabled: boolean) {
   const client = new QueryClient({
@@ -66,6 +67,17 @@ function renderApplicationReviewTable() {
   render(
     <QueryClientProvider client={client}>
       <ApplicationReviewTable />
+    </QueryClientProvider>
+  )
+}
+
+function renderPendingApplicationBadge() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  render(
+    <QueryClientProvider client={client}>
+      <PendingApplicationBadge />
     </QueryClientProvider>
   )
 }
@@ -246,6 +258,46 @@ describe('Registration code application', () => {
     )
   })
 
+  it('shows the number of applications pending review', async () => {
+    const get = vi.spyOn(api, 'get').mockResolvedValue({
+      data: { success: true, data: { items: [], total: 4 } },
+    })
+    renderPendingApplicationBadge()
+
+    expect(
+      await screen.findByLabelText('Applications pending review: 4')
+    ).toHaveTextContent('4')
+    expect(get).toHaveBeenCalledWith(
+      '/api/registration-code/applications',
+      expect.objectContaining({
+        params: expect.objectContaining({
+          p: 1,
+          page_size: 1,
+          status: 'pending',
+        }),
+      })
+    )
+  })
+
+  it('hides the pending badge when no applications are waiting', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({
+      data: { success: true, data: { items: [], total: 0 } },
+    })
+    renderPendingApplicationBadge()
+
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith(
+        '/api/registration-code/applications',
+        expect.objectContaining({
+          params: expect.objectContaining({ status: 'pending' }),
+        })
+      )
+    )
+    expect(
+      screen.queryByLabelText('Applications pending review: 0')
+    ).not.toBeInTheDocument()
+  })
+
   it('filters applications by the entered email keyword', async () => {
     const user = userEvent.setup()
     const page = { items: [], total: 0 }
@@ -268,6 +320,47 @@ describe('Registration code application', () => {
         ),
       { timeout: 2000 }
     )
+  })
+
+  it('deletes a single application after confirmation and refreshes the list', async () => {
+    const user = userEvent.setup()
+    const application = {
+      id: 'receipt-digest',
+      email: 'delete@example.com',
+      purpose: 'Cleanup',
+      status: 'rejected',
+      submitted_at: 1800000000,
+      reviewed_at: 1800000000,
+      reviewed_by: 2,
+      sent_at: 0,
+    }
+    const get = vi.spyOn(api, 'get').mockResolvedValue({
+      data: { success: true, data: { items: [application], total: 1 } },
+    })
+    const remove = vi.spyOn(api, 'delete').mockResolvedValue({
+      data: { success: true, data: {} },
+    })
+    renderApplicationReviewTable()
+
+    const [deleteButton] = await screen.findAllByRole('button', {
+      name: 'Delete',
+    })
+    await user.click(deleteButton)
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Delete application',
+    })
+    expect(dialog).toHaveTextContent(
+      'This permanently deletes the application from delete@example.com. Issued registration codes are not affected.'
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+
+    await waitFor(() =>
+      expect(remove).toHaveBeenCalledWith(
+        '/api/registration-code/applications/receipt-digest'
+      )
+    )
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2))
   })
 
   it('renders reasons as text in the review dialog and allows resending after a mail failure', async () => {

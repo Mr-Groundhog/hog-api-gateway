@@ -3150,7 +3150,7 @@ test('switching the CLI template from Codex to Codex Desktop fills the desktop U
   )
   expect(JSON.parse(editor.value)).toEqual({
     'User-Agent':
-      'codex-tui/0.175.0 (Windows 10.0.26200; x86_64) WindowsTerminal (codex-tui; 0.175.0)',
+      'codex-tui/0.177.3 (Windows 10.0.26200; x86_64) WindowsTerminal (codex-tui; 0.177.3)',
   })
 
   await user.click(templates)
@@ -3159,7 +3159,7 @@ test('switching the CLI template from Codex to Codex Desktop fills the desktop U
   )
   expect(JSON.parse(editor.value)).toEqual({
     'User-Agent':
-      'Codex Desktop/0.175.0-alpha.17 (Windows 10.0.26300; x86_64) unknown (Codex Desktop; 26.1201.41126)',
+      'Codex Desktop/0.177.3-alpha.17 (Windows 10.0.26300; x86_64) unknown (Codex Desktop; 26.1201.41126)',
   })
 })
 
