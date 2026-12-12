@@ -14,6 +14,7 @@ import {
   Coins,
   Gem,
   LockKeyhole,
+  Orbit,
   Play,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -41,6 +42,9 @@ type GameCardProps = {
 
 const theme = {
   coin_capture: {
+    art: CoinArt,
+    icon: Coins,
+    action: 'bg-[#1d6658] text-white hover:bg-[#25796a]',
     edge: 'border-emerald-400/25',
     wash: 'from-[#102c29] via-[#14251f] to-[#191812]',
     glow: 'bg-emerald-300/20',
@@ -48,13 +52,96 @@ const theme = {
     badge: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200',
   },
   vault_dive: {
+    art: VaultArt,
+    icon: Gem,
+    action: 'bg-[#8a5d18] text-white hover:bg-[#a36e1e]',
     edge: 'border-amber-400/25',
     wash: 'from-[#2a1810] via-[#211516] to-[#17121c]',
     glow: 'bg-rose-300/20',
     accent: 'text-[#ffd47d]',
     badge: 'border-rose-400/30 bg-rose-400/10 text-rose-200',
   },
+  star_pinball: {
+    art: StarArt,
+    icon: Orbit,
+    action: 'bg-[#5841b2] text-white hover:bg-[#6a50ca]',
+    edge: 'border-violet-400/30',
+    wash: 'from-[#101535] via-[#1b1643] to-[#372163]',
+    badge: 'border-cyan-300/30 bg-cyan-300/10 text-cyan-100',
+  },
 } as const
+
+function StarArt() {
+  return (
+    <svg
+      className='absolute inset-0 size-full'
+      viewBox='0 0 360 166'
+      preserveAspectRatio='xMidYMid slice'
+      aria-hidden='true'
+    >
+      <defs>
+        <radialGradient id='star-core'>
+          <stop stopColor='#ffffff' />
+          <stop offset='.15' stopColor='#a3faff' />
+          <stop offset='.44' stopColor='#448afa' stopOpacity='.65' />
+          <stop offset='1' stopColor='#7944f8' stopOpacity='0' />
+        </radialGradient>
+        <linearGradient id='star-streak'>
+          <stop stopColor='#6c5cee' stopOpacity='0' />
+          <stop offset='1' stopColor='#b7feff' />
+        </linearGradient>
+      </defs>
+      <g transform='rotate(-24 185 45)'>
+        <ellipse
+          cx='180'
+          cy='44'
+          rx='152'
+          ry='41'
+          stroke='#a0adff'
+          strokeOpacity='.26'
+          fill='none'
+        />
+        <ellipse
+          cx='180'
+          cy='44'
+          rx='202'
+          ry='55'
+          stroke='#cf88ff'
+          strokeOpacity='.18'
+          fill='none'
+        />
+        <path d='M35 56 L189 34 L189 52Z' fill='url(#star-streak)' />
+        <circle cx='190' cy='43' r='65' fill='url(#star-core)' />
+        <circle cx='190' cy='43' r='22' stroke='#86f7ff' fill='none' />
+        <circle cx='190' cy='43' r='10' fill='white' />
+      </g>
+      <path
+        d='M78 3 103 40 154 23 M243 74 296 54 342 83'
+        fill='none'
+        stroke='#b9b0ff'
+        strokeOpacity='.6'
+      />
+      {[
+        [78, 3],
+        [103, 40],
+        [154, 23],
+        [243, 74],
+        [296, 54],
+        [342, 83],
+        [203, 92],
+        [58, 67],
+      ].map(([left, top]) => (
+        <path
+          key={left}
+          transform={`translate(${left} ${top})`}
+          fill='#e4eaff'
+          d='M0 -8 Q0 0 7 0 Q0 0 0 8 Q0 0 -7 0 Q0 0 0 -8'
+        />
+      ))}
+      <rect y='70' width='360' height='96' fill='#0f0e27' opacity='.47' />
+    </svg>
+  )
+}
 
 function CoinArt() {
   const coins = [
@@ -136,20 +223,16 @@ export function GameCard(props: GameCardProps) {
     >
       <div
         className={cn(
-          'relative h-36 overflow-hidden border-b bg-gradient-to-br',
+          'relative min-h-44 overflow-hidden border-b bg-gradient-to-br',
           colors.edge,
           colors.wash
         )}
       >
-        {props.gameKey === 'vault_dive' ? <VaultArt /> : <CoinArt />}
+        <colors.art />
         <div className='relative flex h-full flex-col justify-between p-4'>
           <div className='flex items-start justify-between gap-3'>
             <span className='grid size-10 place-items-center rounded-xl border border-white/15 bg-black/20 text-white backdrop-blur-sm'>
-              {props.gameKey === 'vault_dive' ? (
-                <Gem className='size-5' aria-hidden='true' />
-              ) : (
-                <Coins className='size-5' aria-hidden='true' />
-              )}
+              <colors.icon className='size-5' aria-hidden='true' />
             </span>
             <div className='flex items-center gap-2'>
               <Badge className={colors.badge}>
@@ -171,11 +254,11 @@ export function GameCard(props: GameCardProps) {
               </Button>
             </div>
           </div>
-          <div>
+          <div className='mt-4'>
             <h3 className='text-xl font-black tracking-tight text-white'>
               {props.title}
             </h3>
-            <p className='mt-1 max-w-[28rem] text-xs leading-relaxed text-white/65'>
+            <p className='mt-1 max-w-[28rem] text-xs leading-relaxed text-white/85'>
               {props.tagline}
             </p>
           </div>
@@ -224,12 +307,7 @@ export function GameCard(props: GameCardProps) {
           variant={props.state === 'locked' ? 'outline' : 'default'}
           className={cn(
             'mt-auto w-full font-bold',
-            props.state === 'available' &&
-              props.gameKey === 'vault_dive' &&
-              'bg-[#8a5d18] text-white hover:bg-[#a36e1e]',
-            props.state === 'available' &&
-              props.gameKey === 'coin_capture' &&
-              'bg-[#1d6658] text-white hover:bg-[#25796a]'
+            props.state === 'available' && colors.action
           )}
           disabled={props.state === 'locked'}
           onClick={props.onAction}

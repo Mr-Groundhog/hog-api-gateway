@@ -12,7 +12,11 @@ import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
 
-import { GAME_KEY_VAULT_DIVE, type GameKey } from '../games/types'
+import {
+  GAME_KEY_STAR_PINBALL,
+  GAME_KEY_VAULT_DIVE,
+  type GameKey,
+} from '../games/types'
 
 type GameGuideDialogProps = {
   gameKey: GameKey | null
@@ -22,19 +26,32 @@ type GameGuideDialogProps = {
 export function GameGuideDialog(props: GameGuideDialogProps) {
   const { t } = useTranslation()
   const isVaultDive = props.gameKey === GAME_KEY_VAULT_DIVE
-  const title = isVaultDive ? t('Vault Dive') : t('Coin Capture Operation')
-  const objective = isVaultDive
-    ? t(
-        'Descend through three vault layers, collect the treasure that keeps appearing and be inside the elevator when its countdown ends.'
-      )
-    : t(
-        'Collect coins, build combos and avoid patrol lights. Magnets, smoke and multiplier gems activate automatically.'
-      )
-  const tip = isVaultDive
-    ? t(
-        'Treasure keeps appearing on every layer. The elevator opens for the final 5 seconds; be inside when the countdown ends to descend. Missing it costs one heart; with no hearts left, the run ends.'
-      )
-    : t('Chain coin pickups to build a combo multiplier.')
+  let title = t('Coin Capture Operation')
+  let objective = t(
+    'Collect coins, build combos and avoid patrol lights. Magnets, smoke and multiplier gems activate automatically.'
+  )
+  let tip = t('Chain coin pickups to build a combo multiplier.')
+  let controls = t('Mouse / touch / arrow keys / WASD')
+  if (isVaultDive) {
+    title = t('Vault Dive')
+    objective = t(
+      'Descend through three vault layers, collect the treasure that keeps appearing and be inside the elevator when its countdown ends.'
+    )
+    tip = t(
+      'Treasure keeps appearing on every layer. The elevator opens for the final 5 seconds; be inside when the countdown ends to descend. Missing it costs one heart; with no hearts left, the run ends.'
+    )
+  } else if (props.gameKey === GAME_KEY_STAR_PINBALL) {
+    title = t('Star Pinball')
+    objective = t(
+      'Light all five stars in a constellation to set off a shockwave. Clear three maps in 50 seconds for up to 8,000 points.'
+    )
+    tip = t(
+      'Each direct hit widens the blast, up to two hits. Pass through matching portals and burst before the ball falls out.'
+    )
+    controls = t(
+      'Drag to aim, release to launch and tap again to burst. Or use the left and right arrows and Space.'
+    )
+  }
 
   return (
     <Dialog
@@ -93,7 +110,7 @@ export function GameGuideDialog(props: GameGuideDialogProps) {
           <div>
             <dt className='text-sm font-semibold'>{t('Controls')}</dt>
             <dd className='text-muted-foreground mt-1 text-sm leading-relaxed'>
-              {t('Mouse / touch / arrow keys / WASD')}
+              {controls}
             </dd>
           </div>
         </div>

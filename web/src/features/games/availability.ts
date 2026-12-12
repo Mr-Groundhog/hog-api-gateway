@@ -7,7 +7,7 @@ the Free Software Foundation, either version 3 of the License, or
 (at your option) any later version.
 */
 
-import { GAME_KEY_VAULT_DIVE, type GameKey, type GameStatus } from './types'
+import type { GameKey, GameStatus } from './types'
 
 export type GameCardState = 'available' | 'playing' | 'completed' | 'locked'
 
@@ -20,6 +20,12 @@ export function getGameCardState(
   return status.round.status === 1 ? 'playing' : 'completed'
 }
 
-export function gameRoute(gameKey: GameKey): '/midnight-heist' | '/vault-dive' {
-  return gameKey === GAME_KEY_VAULT_DIVE ? '/vault-dive' : '/midnight-heist'
+const gameRoutes = {
+  coin_capture: '/midnight-heist',
+  vault_dive: '/vault-dive',
+  star_pinball: '/star-pinball',
+} as const satisfies Record<GameKey, string>
+
+export function gameRoute(gameKey: GameKey) {
+  return gameRoutes[gameKey]
 }

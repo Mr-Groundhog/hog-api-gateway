@@ -11,6 +11,7 @@ import (
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/pkg/coincapture"
 	"github.com/QuantumNous/new-api/pkg/gamecore"
+	"github.com/QuantumNous/new-api/pkg/starpinball"
 	"github.com/QuantumNous/new-api/pkg/vaultdive"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -23,6 +24,7 @@ const (
 
 	GameKeyCoinCapture = "coin_capture"
 	GameKeyVaultDive   = "vault_dive"
+	GameKeyStarPinball = "star_pinball"
 
 	CoinCapturePlaying = GamePlaying
 	CoinCaptureSettled = GameSettled
@@ -86,7 +88,7 @@ type CoinCaptureView = GameView
 type CoinCaptureRanking = GameRanking
 
 func AvailableGameKeys() []string {
-	return []string{GameKeyCoinCapture, GameKeyVaultDive}
+	return []string{GameKeyCoinCapture, GameKeyVaultDive, GameKeyStarPinball}
 }
 
 func InitializeGameRounds() error {
@@ -104,19 +106,21 @@ func normalizedGameKey(gameKey string) string {
 
 func isAvailableGame(gameKey string) bool {
 	switch normalizedGameKey(gameKey) {
-	case GameKeyCoinCapture, GameKeyVaultDive:
+	case GameKeyCoinCapture, GameKeyVaultDive, GameKeyStarPinball:
 		return true
 	default:
 		return false
 	}
 }
 
-func newGameState(gameKey string) (any, error) {
+func newGameState(gameKey, gameDay string) (any, error) {
 	switch normalizedGameKey(gameKey) {
 	case GameKeyCoinCapture:
 		return coincapture.NewGame(), nil
 	case GameKeyVaultDive:
 		return vaultdive.NewGame(), nil
+	case GameKeyStarPinball:
+		return starpinball.NewGame(gameDay), nil
 	default:
 		return nil, ErrGameNotFound
 	}
@@ -145,6 +149,16 @@ func replayGame(gameKey string, state string, movements []gamecore.Movement) (in
 			return 0, game.ElapsedMS, ErrGameNotFinished
 		}
 		return game.FinalScore(), game.ElapsedMS, nil
+	case GameKeyStarPinball:
+		var game starpinball.Game
+		if err := common.UnmarshalJsonStr(state, &game); err != nil {
+			return 0, 0, err
+		}
+		score, elapsed, err := game.Replay(movements)
+		if err != nil {
+			return 0, 0, ErrGameInput
+		}
+		return score, elapsed, nil
 	default:
 		return 0, 0, ErrGameNotFound
 	}
@@ -190,6 +204,12 @@ func decodeGameState(gameKey string, state string) (any, error) {
 			return nil, err
 		}
 		return game, nil
+	case GameKeyStarPinball:
+		var game starpinball.Game
+		if err := common.UnmarshalJsonStr(state, &game); err != nil {
+			return nil, err
+		}
+		return &game, nil
 	default:
 		return nil, ErrGameNotFound
 	}
@@ -234,7 +254,8 @@ func StartGameRound(userId int, gameKey string, now time.Time) (*GameView, error
 			name = name[:size] + "***"
 		}
 	}
-	state, err := newGameState(gameKey)
+	gameDay := now.In(shanghaiLocation).Format("2006-01-02")
+	state, err := newGameState(gameKey, gameDay)
 	if err != nil {
 		return nil, err
 	}
@@ -243,7 +264,7 @@ func StartGameRound(userId int, gameKey string, now time.Time) (*GameView, error
 		return nil, err
 	}
 	round := GameRound{
-		RoundId: rand.Text(), UserId: userId, GameDay: now.In(shanghaiLocation).Format("2006-01-02"),
+		RoundId: rand.Text(), UserId: userId, GameDay: gameDay,
 		GameKey: gameKey, DisplayName: name, Status: GamePlaying, State: string(encodedState),
 		StartedAt: now.UnixMilli(), LastInputAt: now.UnixMilli(),
 	}
@@ -301,8 +322,11 @@ func SettleGameRound(userId int, roundId string, movements []gamecore.Movement, 
 			return ErrGameNotFinished
 		}
 		maxScore := coincapture.MaxScore
-		if round.GameKey == GameKeyVaultDive {
+		switch round.GameKey {
+		case GameKeyVaultDive:
 			maxScore = vaultdive.MaxScore
+		case GameKeyStarPinball:
+			maxScore = starpinball.MaxScore
 		}
 		if score < 0 || score > maxScore {
 			return ErrGameInput
@@ -360,6 +384,10 @@ func gameRewardMessage(gameKey string, score int, quota int) *common.Message {
 	switch normalizedGameKey(gameKey) {
 	case GameKeyVaultDive:
 		return common.NewMessage("Vault Dive: score {{score}}, quota added {{quota}}", map[string]any{
+			"score": score, "quota": formattedQuota,
+		})
+	case GameKeyStarPinball:
+		return common.NewMessage("Star Pinball: score {{score}}, quota added {{quota}}", map[string]any{
 			"score": score, "quota": formattedQuota,
 		})
 	default:

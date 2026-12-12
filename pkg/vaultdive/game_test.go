@@ -68,14 +68,16 @@ func TestLootSpawnsLeaveTimeBetweenPickupsAndBeforeEachElevatorDeadline(t *testi
 	game := NewGameWithSeed(0)
 	for index, layer := range game.Layers {
 		start, end := layerBounds(index + 1)
-		require.Len(t, layer.Loots, 18)
+		require.Len(t, layer.Loots, 24)
 		previous := start
 		for position, loot := range layer.Loots {
 			if position < 6 {
 				assert.Equal(t, start, loot.SpawnAtMS)
 				continue
 			}
-			assert.GreaterOrEqual(t, loot.SpawnAtMS-previous, int64(1_200))
+			interval := loot.SpawnAtMS - previous
+			assert.GreaterOrEqual(t, interval, int64(800))
+			assert.LessOrEqual(t, interval, int64(900))
 			assert.Zero(t, loot.SpawnAtMS%StepMS)
 			previous = loot.SpawnAtMS
 		}

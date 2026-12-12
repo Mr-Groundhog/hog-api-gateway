@@ -32,8 +32,9 @@ const (
 	SpeedBoost       = 1.6
 	MagnetRadius     = 140.0
 	MagnetPull       = 260.0
-	LootsPerLayer    = 18
+	LootsPerLayer    = 24
 	InitialLootCount = 6
+	LastLootLeadMS   = 1_200
 )
 
 type Player struct {
@@ -150,12 +151,12 @@ func NewGameWithSeed(seed uint32) *Game {
 }
 
 func randomizeLootValues(layer *Layer, layerIndex int, roll func(int) int) {
-	minimum, budget := 36, 1_000
+	minimum, budget := 27, 1_000
 	switch layerIndex {
 	case 2:
-		minimum, budget = 80, 2_400
+		minimum, budget = 60, 2_400
 	case 3:
-		minimum, budget = 120, 4_600
+		minimum, budget = 90, 4_600
 	}
 	const baseUnit = 2
 	units := budget / int(baseUnit*layerMultiplier(layerIndex))
@@ -174,7 +175,7 @@ func scheduleLootSpawns(layer *Layer, layerIndex int, random *mathrand.Rand) {
 	if extraCount <= 0 {
 		return
 	}
-	const columns = 3
+	const columns = 5
 	rows := (extraCount + columns - 1) / columns
 	cellWidth := float64(Width-144) / float64(columns)
 	cellHeight := float64(Height-144) / float64(rows)
@@ -202,10 +203,11 @@ func scheduleLootSpawns(layer *Layer, layerIndex int, random *mathrand.Rand) {
 		layer.Loots[first], layer.Loots[second] = layer.Loots[second], layer.Loots[first]
 	})
 	layerStartMS, layerEndMS := layerBounds(layerIndex)
-	intervals := int64(len(layer.Loots) - InitialLootCount + 1)
+	spawnSpan := layerEndMS - layerStartMS - LastLootLeadMS
+	intervals := int64(len(layer.Loots) - InitialLootCount)
 	for index := range layer.Loots {
 		slot := int64(max(0, index-InitialLootCount+1))
-		offset := (layerEndMS - layerStartMS) * slot / intervals
+		offset := spawnSpan * slot / intervals
 		layer.Loots[index].SpawnAtMS = layerStartMS + offset/StepMS*StepMS
 	}
 }

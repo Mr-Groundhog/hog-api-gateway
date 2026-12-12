@@ -7,6 +7,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/pkg/gamecore"
+	"github.com/QuantumNous/new-api/pkg/starpinball"
 	"github.com/QuantumNous/new-api/pkg/vaultdive"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -53,7 +54,7 @@ func TestGameRoundUsesOneDailyAttemptAcrossGames(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, view.Round)
 	assert.Equal(t, GameKeyCoinCapture, view.Round.GameKey)
-	assert.ElementsMatch(t, []string{GameKeyCoinCapture, GameKeyVaultDive}, view.Games)
+	assert.ElementsMatch(t, []string{GameKeyCoinCapture, GameKeyVaultDive, GameKeyStarPinball}, view.Games)
 	roundID := view.Round.RoundId
 
 	duplicate, err := StartGameRound(user.Id, GameKeyCoinCapture, now.Add(time.Minute))
@@ -63,10 +64,56 @@ func TestGameRoundUsesOneDailyAttemptAcrossGames(t *testing.T) {
 
 	_, err = StartGameRound(user.Id, GameKeyVaultDive, now.Add(2*time.Minute))
 	assert.ErrorIs(t, err, ErrGameAlreadySelected)
+	_, err = StartGameRound(user.Id, GameKeyStarPinball, now.Add(3*time.Minute))
+	assert.ErrorIs(t, err, ErrGameAlreadySelected)
 
 	var count int64
 	require.NoError(t, DB.Model(&GameRound{}).Where("user_id = ?", user.Id).Count(&count).Error)
 	assert.Equal(t, int64(1), count)
+}
+
+func TestStarPinballSettlesDailyMapOnce(t *testing.T) {
+	truncateTables(t)
+	user := createGameTestUser(t)
+	now := time.Date(2026, 12, 11, 16, 0, 0, 0, time.UTC)
+	view, err := StartGameRound(user.Id, GameKeyStarPinball, now)
+	require.NoError(t, err)
+	require.NotNil(t, view.Round)
+	game, ok := view.Game.(*starpinball.Game)
+	require.True(t, ok)
+	assert.Equal(t, starpinball.NewGame("2026-12-12"), game)
+	resumed, err := GetGameToday(user.Id, now.Add(time.Second))
+	require.NoError(t, err)
+	assert.Equal(t, game, resumed.Game)
+	_, err = StartGameRound(user.Id, GameKeyCoinCapture, now.Add(time.Second))
+	assert.ErrorIs(t, err, ErrGameAlreadySelected)
+
+	star := game.Stages[0].Groups[0].Stars[0]
+	distance := math.Hypot(float64(star.X-360), float64(star.Y-846))
+	aim := math.Round(float64(star.X-360) * 1000 / distance)
+	trace := []gamecore.Movement{{X: aim, Y: -math.Round(math.Sqrt(1_000_000 - aim*aim))}}
+	_, err = SettleGameRound(user.Id, view.Round.RoundId, trace, now.Add(49*time.Second))
+	assert.ErrorIs(t, err, ErrGameNotFinished)
+	_, err = SettleGameRound(user.Id, view.Round.RoundId, []gamecore.Movement{{X: 8000}}, now.Add(time.Minute))
+	assert.ErrorIs(t, err, ErrGameInput)
+	settled, err := SettleGameRound(user.Id, view.Round.RoundId, trace, now.Add(time.Minute))
+	require.NoError(t, err)
+	require.NotNil(t, settled.Round)
+	assert.Positive(t, settled.Round.Score)
+	assert.LessOrEqual(t, settled.Round.Score, 8000)
+	assert.Equal(t, settled.Round.Score/10, settled.Round.RewardCents)
+	assert.Empty(t, settled.Round.State)
+	duplicate, err := SettleGameRound(user.Id, view.Round.RoundId, nil, now.Add(2*time.Minute))
+	require.NoError(t, err)
+	require.NotNil(t, duplicate.Round)
+	assert.Equal(t, settled.Round.Score, duplicate.Round.Score)
+	var credited User
+	require.NoError(t, DB.First(&credited, user.Id).Error)
+	assert.Equal(t, user.Quota+settled.Round.Quota, credited.Quota)
+	ranks, err := GetGameLeaderboard(GameKeyStarPinball, now)
+	require.NoError(t, err)
+	require.Len(t, ranks, 1)
+	assert.Equal(t, settled.Round.Score, ranks[0].Score)
 }
 
 func TestSettleGameRoundRequiresTimeAndCreditsExactlyOnce(t *testing.T) {

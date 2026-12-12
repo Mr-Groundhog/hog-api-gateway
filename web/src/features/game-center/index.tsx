@@ -21,6 +21,7 @@ import { GAME_STATUS_QUERY_KEY, getGameStatus } from '@/features/games/api'
 import { gameRoute, getGameCardState } from '@/features/games/availability'
 import {
   GAME_KEY_COIN_CAPTURE,
+  GAME_KEY_STAR_PINBALL,
   GAME_KEY_VAULT_DIVE,
   type GameKey,
   type GameStatus,
@@ -47,6 +48,32 @@ export function GameCenter() {
   }
 
   const round = status.data?.round
+  const games = [
+    {
+      key: GAME_KEY_COIN_CAPTURE,
+      title: t('Coin Capture Operation'),
+      tagline: t(
+        'Weave through patrol lights, chain coin pickups and cash out before the clock runs dry.'
+      ),
+      mechanic: t('Combos and power-ups'),
+    },
+    {
+      key: GAME_KEY_VAULT_DIVE,
+      title: t('Vault Dive'),
+      tagline: t(
+        'Drop through three security layers, collect treasure as it appears and ride the timed elevator deeper.'
+      ),
+      mechanic: t('Stealth and route planning'),
+    },
+    {
+      key: GAME_KEY_STAR_PINBALL,
+      title: t('Star Pinball'),
+      tagline: t(
+        'Bank a shot through a portal, then burst the star core to light up a chain of constellations.'
+      ),
+      mechanic: t('Ricochets and chain reactions'),
+    },
+  ] as const
 
   return (
     <>
@@ -80,7 +107,7 @@ export function GameCenter() {
                   {t('Daily challenge')}
                 </div>
                 <h3 className='text-2xl font-black tracking-tight sm:text-4xl'>
-                  {t('One run. Two vaults. Choose wisely.')}
+                  {t('Pick your game. Make today’s run count.')}
                 </h3>
                 <p className='mt-3 max-w-xl text-sm leading-relaxed text-white/65'>
                   {t(
@@ -103,51 +130,32 @@ export function GameCenter() {
               />
             )}
             {status.isSuccess && (
-              <div className='grid gap-4 md:grid-cols-2'>
-                <GameCard
-                  gameKey={GAME_KEY_COIN_CAPTURE}
-                  title={t('Coin Capture Operation')}
-                  tagline={t(
-                    'Weave through patrol lights, chain coin pickups and cash out before the clock runs dry.'
-                  )}
-                  duration={t('50 seconds')}
-                  mechanic={t('Combos and power-ups')}
-                  state={getGameCardState(status.data, GAME_KEY_COIN_CAPTURE)}
-                  score={
-                    round?.game_key === GAME_KEY_COIN_CAPTURE
-                      ? round.score
-                      : undefined
-                  }
-                  rewardAmount={
-                    round?.game_key === GAME_KEY_COIN_CAPTURE
-                      ? status.data.reward_amount
-                      : undefined
-                  }
-                  onAction={() => openGame(GAME_KEY_COIN_CAPTURE)}
-                  onShowGuide={() => setGuideGame(GAME_KEY_COIN_CAPTURE)}
-                />
-                <GameCard
-                  gameKey={GAME_KEY_VAULT_DIVE}
-                  title={t('Vault Dive')}
-                  tagline={t(
-                    'Drop through three security layers, collect treasure as it appears and ride the timed elevator deeper.'
-                  )}
-                  duration={t('50 seconds')}
-                  mechanic={t('Stealth and route planning')}
-                  state={getGameCardState(status.data, GAME_KEY_VAULT_DIVE)}
-                  score={
-                    round?.game_key === GAME_KEY_VAULT_DIVE
-                      ? round.score
-                      : undefined
-                  }
-                  rewardAmount={
-                    round?.game_key === GAME_KEY_VAULT_DIVE
-                      ? status.data.reward_amount
-                      : undefined
-                  }
-                  onAction={() => openGame(GAME_KEY_VAULT_DIVE)}
-                  onShowGuide={() => setGuideGame(GAME_KEY_VAULT_DIVE)}
-                />
+              <div className='grid gap-4 md:grid-cols-2 xl:grid-cols-3'>
+                {games
+                  .filter(
+                    (game) => status.data.games?.includes(game.key) ?? true
+                  )
+                  .map((game) => (
+                    <GameCard
+                      key={game.key}
+                      gameKey={game.key}
+                      title={game.title}
+                      tagline={game.tagline}
+                      duration={t('50 seconds')}
+                      mechanic={game.mechanic}
+                      state={getGameCardState(status.data, game.key)}
+                      score={
+                        round?.game_key === game.key ? round.score : undefined
+                      }
+                      rewardAmount={
+                        round?.game_key === game.key
+                          ? status.data.reward_amount
+                          : undefined
+                      }
+                      onAction={() => openGame(game.key)}
+                      onShowGuide={() => setGuideGame(game.key)}
+                    />
+                  ))}
               </div>
             )}
           </div>

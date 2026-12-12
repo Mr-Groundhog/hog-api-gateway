@@ -9,8 +9,12 @@ the Free Software Foundation, either version 3 of the License, or
 
 export const GAME_KEY_COIN_CAPTURE = 'coin_capture'
 export const GAME_KEY_VAULT_DIVE = 'vault_dive'
+export const GAME_KEY_STAR_PINBALL = 'star_pinball'
 
-export type GameKey = typeof GAME_KEY_COIN_CAPTURE | typeof GAME_KEY_VAULT_DIVE
+export type GameKey =
+  | typeof GAME_KEY_COIN_CAPTURE
+  | typeof GAME_KEY_VAULT_DIVE
+  | typeof GAME_KEY_STAR_PINBALL
 
 export type GameMovement = {
   elapsed_ms: number

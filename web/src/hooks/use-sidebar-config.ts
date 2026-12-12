@@ -122,6 +122,7 @@ const URL_TO_CONFIG_MAP: Record<string, { section: string; module: string }> = {
   '/game-center': { section: 'personal', module: 'welfareAirdrop' },
   '/midnight-heist': { section: 'personal', module: 'welfareAirdrop' },
   '/vault-dive': { section: 'personal', module: 'welfareAirdrop' },
+  '/star-pinball': { section: 'personal', module: 'welfareAirdrop' },
   '/tickets': { section: 'personal', module: 'ticket' },
   '/ticket-management': { section: 'admin', module: 'ticket' },
   '/cooperation': { section: 'personal', module: 'cooperation' },

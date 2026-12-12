@@ -1,0 +1,84 @@
+.star-arena {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  flex: 1;
+  padding: 0.35rem;
+  overflow: hidden;
+  border: 1px solid #38406b;
+  border-radius: 1rem;
+  background: radial-gradient(ellipse at center, #22174e, #080b22 75%);
+  color: #eff6ff;
+  font-size: 0.875rem;
+}
+
+.star-arena-field {
+  position: relative;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  min-height: 0;
+  min-width: 0;
+  -webkit-touch-callout: none;
+}
+
+.star-arena-hud,
+.star-arena-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.star-arena-action {
+  padding-top: 0.4rem;
+  touch-action: manipulation;
+}
+
+.star-arena:not(.star-arena-playing) .star-arena-hud > div:first-child {
+  visibility: hidden;
+}
+
+.star-arena-overlay {
+  background:
+    radial-gradient(ellipse at center, #100e32e6 12%, transparent 78%),
+    radial-gradient(1.4px 1.4px at 17% 36%, #b0c7f7, transparent) 0 0 / 93px
+      113px,
+    radial-gradient(1px 1px at 76% 68%, #efd9ff, transparent) 0 0 / 55px 68px,
+    radial-gradient(ellipse at 83% 15%, #51348c, transparent 55%),
+    radial-gradient(ellipse at 10% 72%, #145180, transparent 62%),
+    #090925;
+}
+
+.star-arena-full {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  padding: max(4px, env(safe-area-inset-top))
+    max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom))
+    max(4px, env(safe-area-inset-left));
+  border: none;
+  border-radius: 0;
+  overscroll-behavior: contain;
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .star-arena-playing {
+    grid-template-columns: minmax(0, 1fr) min(34%, 12rem);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .star-arena-playing .star-arena-field {
+    grid-area: 1 / 1 / 3 / 2;
+  }
+
+  .star-arena-playing .star-arena-hud,
+  .star-arena-playing .star-arena-hud > div:first-child {
+    flex-direction: column;
+  }
+
+  .star-arena-action button {
+    white-space: normal;
+    height: auto;
+    min-height: 48px;
+  }
+}

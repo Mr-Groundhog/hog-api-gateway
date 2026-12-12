@@ -14,7 +14,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   GAME_KEY_COIN_CAPTURE,
+  GAME_KEY_STAR_PINBALL,
   GAME_KEY_VAULT_DIVE,
+  type GameKey,
   type GameRound,
   type GameStatus,
 } from '@/features/games/types'
@@ -39,10 +41,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   }
 })
 
-function round(
-  gameKey: typeof GAME_KEY_COIN_CAPTURE | typeof GAME_KEY_VAULT_DIVE,
-  status: 1 | 2
-): GameRound {
+function round(gameKey: GameKey, status: 1 | 2): GameRound {
   return {
     round_id: 'round-1',
     game_day: '2026-12-12',
@@ -64,7 +63,7 @@ function status(currentRound: GameRound | null): GameStatus {
     round: currentRound,
     server_time: 10,
     reward_amount: currentRound ? '0.42' : '0.00',
-    games: [GAME_KEY_COIN_CAPTURE, GAME_KEY_VAULT_DIVE],
+    games: [GAME_KEY_COIN_CAPTURE, GAME_KEY_VAULT_DIVE, GAME_KEY_STAR_PINBALL],
   }
 }
 
@@ -115,6 +114,45 @@ describe('Game Center', () => {
       screen.getByRole('button', { name: 'Continue run: Vault Dive' })
     )
     expect(navigation.navigate).toHaveBeenCalledWith({ to: '/vault-dive' })
+  })
+
+  it('shows the pinball guide and opens the selected daily run without unlocking the vaults', async () => {
+    apiMocks.getGameStatus.mockResolvedValue(
+      status(round(GAME_KEY_STAR_PINBALL, 1))
+    )
+    const user = userEvent.setup()
+    renderGameCenter()
+    await user.click(
+      await screen.findByRole('button', { name: 'How to play: Star Pinball' })
+    )
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Drag to aim')
+    await user.keyboard('{Escape}')
+    expect(
+      await screen.findByRole('button', {
+        name: 'Locked until tomorrow: Vault Dive',
+      })
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('button', {
+        name: 'Locked until tomorrow: Coin Capture Operation',
+      })
+    ).toBeDisabled()
+    await user.click(
+      screen.getByRole('button', { name: 'Continue run: Star Pinball' })
+    )
+    expect(navigation.navigate).toHaveBeenCalledWith({ to: '/star-pinball' })
+  })
+
+  it('hides Star Pinball when the server does not offer it', async () => {
+    apiMocks.getGameStatus.mockResolvedValue({
+      ...status(null),
+      games: [GAME_KEY_COIN_CAPTURE, GAME_KEY_VAULT_DIVE],
+    })
+    renderGameCenter()
+    expect(
+      await screen.findByRole('button', { name: 'Choose game: Vault Dive' })
+    ).toBeEnabled()
+    expect(screen.queryByText('Star Pinball')).not.toBeInTheDocument()
   })
 
   it('shows the settled score and quota for the selected game', async () => {

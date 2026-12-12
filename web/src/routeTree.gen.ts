@@ -58,6 +58,7 @@ import { Route as AuthenticatedRedemptionCodesIndexRouteImport } from './routes/
 import { Route as AuthenticatedRequestProcessingIndexRouteImport } from './routes/_authenticated/request-processing/index'
 import { Route as AuthenticatedSecurityIndexRouteImport } from './routes/_authenticated/security/index'
 import { Route as AuthenticatedSensitiveWordViolationsIndexRouteImport } from './routes/_authenticated/sensitive-word-violations/index'
+import { Route as AuthenticatedStarPinballIndexRouteImport } from './routes/_authenticated/star-pinball/index'
 import { Route as AuthenticatedSubscriptionsIndexRouteImport } from './routes/_authenticated/subscriptions/index'
 import { Route as AuthenticatedSystemInfoIndexRouteImport } from './routes/_authenticated/system-info/index'
 import { Route as AuthenticatedSystemSettingsIndexRouteImport } from './routes/_authenticated/system-settings/index'
@@ -354,6 +355,12 @@ const AuthenticatedSensitiveWordViolationsIndexRoute =
     path: '/sensitive-word-violations/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedStarPinballIndexRoute =
+  AuthenticatedStarPinballIndexRouteImport.update({
+    id: '/star-pinball/',
+    path: '/star-pinball/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedSubscriptionsIndexRoute =
   AuthenticatedSubscriptionsIndexRouteImport.update({
     id: '/subscriptions/',
@@ -595,6 +602,7 @@ export interface FileRoutesByFullPath {
   '/request-processing/': typeof AuthenticatedRequestProcessingIndexRoute
   '/security/': typeof AuthenticatedSecurityIndexRoute
   '/sensitive-word-violations/': typeof AuthenticatedSensitiveWordViolationsIndexRoute
+  '/star-pinball/': typeof AuthenticatedStarPinballIndexRoute
   '/subscriptions/': typeof AuthenticatedSubscriptionsIndexRoute
   '/system-info/': typeof AuthenticatedSystemInfoIndexRoute
   '/system-settings/': typeof AuthenticatedSystemSettingsIndexRoute
@@ -675,6 +683,7 @@ export interface FileRoutesByTo {
   '/request-processing': typeof AuthenticatedRequestProcessingIndexRoute
   '/security': typeof AuthenticatedSecurityIndexRoute
   '/sensitive-word-violations': typeof AuthenticatedSensitiveWordViolationsIndexRoute
+  '/star-pinball': typeof AuthenticatedStarPinballIndexRoute
   '/subscriptions': typeof AuthenticatedSubscriptionsIndexRoute
   '/system-info': typeof AuthenticatedSystemInfoIndexRoute
   '/system-settings': typeof AuthenticatedSystemSettingsIndexRoute
@@ -759,6 +768,7 @@ export interface FileRoutesById {
   '/_authenticated/request-processing/': typeof AuthenticatedRequestProcessingIndexRoute
   '/_authenticated/security/': typeof AuthenticatedSecurityIndexRoute
   '/_authenticated/sensitive-word-violations/': typeof AuthenticatedSensitiveWordViolationsIndexRoute
+  '/_authenticated/star-pinball/': typeof AuthenticatedStarPinballIndexRoute
   '/_authenticated/subscriptions/': typeof AuthenticatedSubscriptionsIndexRoute
   '/_authenticated/system-info/': typeof AuthenticatedSystemInfoIndexRoute
   '/_authenticated/system-settings/': typeof AuthenticatedSystemSettingsIndexRoute
@@ -842,6 +852,7 @@ export interface FileRouteTypes {
     | '/request-processing/'
     | '/security/'
     | '/sensitive-word-violations/'
+    | '/star-pinball/'
     | '/subscriptions/'
     | '/system-info/'
     | '/system-settings/'
@@ -922,6 +933,7 @@ export interface FileRouteTypes {
     | '/request-processing'
     | '/security'
     | '/sensitive-word-violations'
+    | '/star-pinball'
     | '/subscriptions'
     | '/system-info'
     | '/system-settings'
@@ -1005,6 +1017,7 @@ export interface FileRouteTypes {
     | '/_authenticated/request-processing/'
     | '/_authenticated/security/'
     | '/_authenticated/sensitive-word-violations/'
+    | '/_authenticated/star-pinball/'
     | '/_authenticated/subscriptions/'
     | '/_authenticated/system-info/'
     | '/_authenticated/system-settings/'
@@ -1404,6 +1417,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSensitiveWordViolationsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/star-pinball/': {
+      id: '/_authenticated/star-pinball/'
+      path: '/star-pinball'
+      fullPath: '/star-pinball/'
+      preLoaderRoute: typeof AuthenticatedStarPinballIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/subscriptions/': {
       id: '/_authenticated/subscriptions/'
       path: '/subscriptions'
@@ -1747,6 +1767,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedRequestProcessingIndexRoute: typeof AuthenticatedRequestProcessingIndexRoute
   AuthenticatedSecurityIndexRoute: typeof AuthenticatedSecurityIndexRoute
   AuthenticatedSensitiveWordViolationsIndexRoute: typeof AuthenticatedSensitiveWordViolationsIndexRoute
+  AuthenticatedStarPinballIndexRoute: typeof AuthenticatedStarPinballIndexRoute
   AuthenticatedSubscriptionsIndexRoute: typeof AuthenticatedSubscriptionsIndexRoute
   AuthenticatedSystemInfoIndexRoute: typeof AuthenticatedSystemInfoIndexRoute
   AuthenticatedTaskPluginsIndexRoute: typeof AuthenticatedTaskPluginsIndexRoute
@@ -1791,6 +1812,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSecurityIndexRoute: AuthenticatedSecurityIndexRoute,
   AuthenticatedSensitiveWordViolationsIndexRoute:
     AuthenticatedSensitiveWordViolationsIndexRoute,
+  AuthenticatedStarPinballIndexRoute: AuthenticatedStarPinballIndexRoute,
   AuthenticatedSubscriptionsIndexRoute: AuthenticatedSubscriptionsIndexRoute,
   AuthenticatedSystemInfoIndexRoute: AuthenticatedSystemInfoIndexRoute,
   AuthenticatedTaskPluginsIndexRoute: AuthenticatedTaskPluginsIndexRoute,

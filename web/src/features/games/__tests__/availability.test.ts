@@ -12,7 +12,9 @@ import { describe, expect, it } from 'vitest'
 import { gameRoute, getGameCardState } from '@/features/games/availability'
 import {
   GAME_KEY_COIN_CAPTURE,
+  GAME_KEY_STAR_PINBALL,
   GAME_KEY_VAULT_DIVE,
+  type GameKey,
   type GameRound,
   type GameStatus,
 } from '@/features/games/types'
@@ -22,14 +24,11 @@ function status(round: GameRound | null): GameStatus {
     round,
     server_time: 1,
     reward_amount: '0.00',
-    games: [GAME_KEY_COIN_CAPTURE, GAME_KEY_VAULT_DIVE],
+    games: [GAME_KEY_COIN_CAPTURE, GAME_KEY_VAULT_DIVE, GAME_KEY_STAR_PINBALL],
   }
 }
 
-function round(
-  gameKey: typeof GAME_KEY_COIN_CAPTURE | typeof GAME_KEY_VAULT_DIVE,
-  roundStatus: 1 | 2
-): GameRound {
+function round(gameKey: GameKey, roundStatus: 1 | 2): GameRound {
   return {
     round_id: 'round-1',
     game_day: '2026-12-12',
@@ -47,10 +46,11 @@ function round(
 }
 
 describe('daily game availability', () => {
-  it('makes both games available before a choice is made', () => {
+  it('makes all three games available before a choice is made', () => {
     const current = status(null)
     expect(getGameCardState(current, GAME_KEY_COIN_CAPTURE)).toBe('available')
     expect(getGameCardState(current, GAME_KEY_VAULT_DIVE)).toBe('available')
+    expect(getGameCardState(current, GAME_KEY_STAR_PINBALL)).toBe('available')
   })
 
   it('allows only the selected game to continue', () => {
@@ -63,10 +63,12 @@ describe('daily game availability', () => {
     const current = status(round(GAME_KEY_COIN_CAPTURE, 2))
     expect(getGameCardState(current, GAME_KEY_COIN_CAPTURE)).toBe('completed')
     expect(getGameCardState(current, GAME_KEY_VAULT_DIVE)).toBe('locked')
+    expect(getGameCardState(current, GAME_KEY_STAR_PINBALL)).toBe('locked')
   })
 
   it('maps each game to its playable route', () => {
     expect(gameRoute(GAME_KEY_COIN_CAPTURE)).toBe('/midnight-heist')
     expect(gameRoute(GAME_KEY_VAULT_DIVE)).toBe('/vault-dive')
+    expect(gameRoute(GAME_KEY_STAR_PINBALL)).toBe('/star-pinball')
   })
 })

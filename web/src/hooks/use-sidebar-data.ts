@@ -166,7 +166,7 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           {
             title: t('Game Center'),
             url: '/game-center',
-            activeUrls: ['/midnight-heist', '/vault-dive'],
+            activeUrls: ['/midnight-heist', '/vault-dive', '/star-pinball'],
             icon: Gamepad2,
           },
           {
