@@ -31,7 +31,7 @@ type Snapshot = {
   finished: boolean
 }
 const initial: Snapshot = {
-  seconds: 8,
+  seconds: 10,
   score: 0,
   stage: 0,
   flying: false,

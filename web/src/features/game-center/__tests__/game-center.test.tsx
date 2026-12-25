@@ -28,6 +28,10 @@ const apiMocks = vi.hoisted(() => ({
   getGameLeaderboard: vi.fn(),
 }))
 const navigation = vi.hoisted(() => ({ navigate: vi.fn() }))
+const originalGetAnimations = Object.getOwnPropertyDescriptor(
+  Element.prototype,
+  'getAnimations'
+)
 
 vi.mock('@/features/games/api', async (original) => ({
   ...(await original<typeof import('@/features/games/api')>()),
@@ -82,12 +86,26 @@ function renderGameCenter() {
 
 describe('Game Center', () => {
   beforeEach(() => {
+    // jsdom does not implement the animation API used by Base UI scroll areas.
+    Object.defineProperty(Element.prototype, 'getAnimations', {
+      configurable: true,
+      value: () => [],
+    })
     apiMocks.getGameStatus.mockReset()
     apiMocks.getGameLeaderboard.mockReset()
     navigation.navigate.mockReset()
   })
 
   afterEach(() => {
+    if (originalGetAnimations) {
+      Object.defineProperty(
+        Element.prototype,
+        'getAnimations',
+        originalGetAnimations
+      )
+    } else {
+      Reflect.deleteProperty(Element.prototype, 'getAnimations')
+    }
     vi.unstubAllGlobals()
   })
 
@@ -229,7 +247,7 @@ describe('Game Center', () => {
     apiMocks.getGameStatus.mockResolvedValue(status(null))
     renderGameCenter()
     const games = await screen.findByRole('list', { name: 'Game Center' })
-    expect(within(games).getByText('Up to 30 seconds')).toBeVisible()
+    expect(within(games).getByText('Up to 35 seconds')).toBeVisible()
     expect(within(games).getAllByText('50 seconds')).toHaveLength(2)
     expect(games).toHaveClass(
       'grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))]'

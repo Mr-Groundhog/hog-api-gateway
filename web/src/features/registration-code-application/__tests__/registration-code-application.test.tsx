@@ -23,11 +23,15 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { AxiosAdapter } from 'axios'
+import { createInstance, type i18n } from 'i18next'
+import { I18nextProvider } from 'react-i18next'
 import { describe, expect, it, vi } from 'vitest'
 
+import en from '@/i18n/locales/en.json'
+import zh from '@/i18n/locales/zh.json'
 import { api } from '@/lib/api'
 import { STATUS_QUERY_KEY } from '@/lib/status-query'
 
@@ -36,7 +40,10 @@ import { getRegistrationApplications } from '../api'
 import { ApplicationReviewTable } from '../components/application-review-table'
 import { PendingApplicationBadge } from '../components/pending-application-badge'
 
-async function renderApplicationPage(registrationCodeEnabled: boolean) {
+async function renderApplicationPage(
+  registrationCodeEnabled: boolean,
+  language?: i18n
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -53,10 +60,17 @@ async function renderApplicationPage(registrationCodeEnabled: boolean) {
     history: createMemoryHistory(),
   })
   await router.load()
-  render(
+  const page = (
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>
+  )
+  render(
+    language ? (
+      <I18nextProvider i18n={language}>{page}</I18nextProvider>
+    ) : (
+      page
+    )
   )
 }
 
@@ -136,6 +150,11 @@ describe('Registration code application', () => {
     )
     expect(within(receipt).getByText(lookupCode)).toBeVisible()
     expect(
+      within(receipt).getByText(
+        'Emails from our domain may be treated as low priority and end up in your spam folder. Please check it. Registration codes are generally valid for 2 days.'
+      )
+    ).toBeVisible()
+    expect(
       within(receipt).getByRole('button', { name: 'Copy lookup code' })
     ).toBeEnabled()
     expect(post).toHaveBeenNthCalledWith(
@@ -165,6 +184,48 @@ describe('Registration code application', () => {
       },
       expect.objectContaining({ skipAuthRefresh: true })
     )
+  })
+
+  it('translates the receipt notice using the real language packs and updates it when the language changes', async () => {
+    const language = createInstance()
+    await language.init({
+      lng: 'en',
+      fallbackLng: 'en',
+      nsSeparator: false,
+      resources: { en, zhCN: zh },
+    })
+    const user = userEvent.setup()
+    vi.spyOn(api, 'post').mockResolvedValue({
+      data: {
+        success: true,
+        data: { lookup_code: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' },
+      },
+    })
+    await renderApplicationPage(true, language)
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Email address' }),
+      'user@example.com'
+    )
+    await user.type(
+      screen.getByRole('textbox', { name: 'Application reason' }),
+      'Comparing model outputs'
+    )
+    await user.click(screen.getByRole('button', { name: 'Submit application' }))
+    const receipt = await screen.findByRole('dialog')
+    const englishNotice =
+      'Emails from our domain may be treated as low priority and end up in your spam folder. Please check it. Registration codes are generally valid for 2 days.'
+    expect(within(receipt).getByText(englishNotice)).toBeVisible()
+
+    await act(() => language.changeLanguage('zhCN'))
+    expect(
+      within(receipt).getByText(
+        '因域名邮箱优先级较低，邮件可能会进入垃圾邮件，请注意查收。注册码有效期一般为 2 天。'
+      )
+    ).toBeVisible()
+    expect(within(receipt).queryByText(englishNotice)).not.toBeInTheDocument()
+
+    await act(() => language.changeLanguage('en'))
+    expect(within(receipt).getByText(englishNotice)).toBeVisible()
   })
 
   it('shows a five-row textarea with guidance for the application reason', async () => {

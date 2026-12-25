@@ -178,7 +178,7 @@ export function GameCenter() {
                         tagline={game.tagline}
                         duration={
                           game.key === GAME_KEY_STAR_PINBALL
-                            ? t('Up to 30 seconds')
+                            ? t('Up to 35 seconds')
                             : t('50 seconds')
                         }
                         mechanic={game.mechanic}

@@ -14,7 +14,7 @@ const (
 	BaseMaxScore     = 8000
 	hiddenBonusTotal = 999
 	MaxScore         = BaseMaxScore + hiddenBonusTotal
-	DurationMS       = 30_000
+	DurationMS       = 35_000
 	directBonus      = 40
 	goldBonus        = 200
 	stepMS           = 20
@@ -81,8 +81,8 @@ func NewGame(seedKey string) *Game {
 	seed := sha256.Sum256([]byte(seedKey))
 	gold := rand.New(rand.NewChaCha8(seed))
 	game := &Game{Stages: [3]Stage{
-		{EndMS: 8000, Value: 60, Bonus: 100, Portals: []Point{}},
-		{EndMS: 18_000, Value: 30, Bonus: 110, DirectBonus: directBonus, Portals: []Point{{88, 426}, {628, 295}}},
+		{EndMS: 10_000, Value: 60, Bonus: 100, Portals: []Point{}},
+		{EndMS: 23_000, Value: 30, Bonus: 110, DirectBonus: directBonus, Portals: []Point{{88, 426}, {628, 295}}},
 		{EndMS: DurationMS, Value: 40, Bonus: 150, DirectBonus: directBonus, Portals: []Point{{72, 452}, {648, 135}, {648, 653}, {72, 267}}},
 	}}
 	layouts := [3][2][]Point{

@@ -138,7 +138,7 @@ func (game *Game) Multiplier() float64 {
 	if game.MultT > 0 {
 		multiplier *= 2
 	}
-	return multiplier
+	return min(multiplier, 5)
 }
 
 func (game *Game) SetTarget(x, y float64) {
@@ -235,7 +235,7 @@ func (game *Game) step() {
 	alive := game.Coins[:0]
 	for _, coin := range game.Coins {
 		proximity := math.Hypot(coin.X-game.Player.X, coin.Y-game.Player.Y)
-		if game.MagnetT > 0 && proximity < 110 {
+		if game.MagnetT > 0 && proximity < 80 {
 			divisor := max(1, proximity)
 			coin.X += (game.Player.X - coin.X) / divisor * 220 * dt
 			coin.Y += (game.Player.Y - coin.Y) / divisor * 220 * dt
@@ -262,7 +262,7 @@ func (game *Game) step() {
 		}
 		bonus := 1.0
 		if game.MagnetT > 0 {
-			bonus = 1.25
+			bonus = 1.2
 		}
 		points := int(math.Round(base * game.Multiplier() * bonus))
 		previous := game.Score
@@ -283,7 +283,7 @@ func (game *Game) step() {
 		}
 		switch item.Type {
 		case "magnet":
-			game.MagnetT = 6
+			game.MagnetT = 4.5
 		case "smoke":
 			game.SmokeT = 5
 		case "double":

@@ -58,8 +58,9 @@ export function RegistrationCodeApplicationPage() {
       />
     )
   }
-  if (loading && !status)
+  if (loading && !status) {
     applicationPanel = <Skeleton className='h-60 w-full' />
+  }
 
   return (
     <div className='registration-application'>
@@ -116,6 +117,11 @@ export function RegistrationCodeApplicationPage() {
             </code>
             <CopyButton value={lookupCode} aria-label={t('Copy lookup code')} />
           </div>
+          <p className='text-muted-foreground mt-3 text-xs leading-relaxed'>
+            {t(
+              'Emails from our domain may be treated as low priority and end up in your spam folder. Please check it. Registration codes are generally valid for 2 days.'
+            )}
+          </p>
         </Dialog>
       )}
     </div>

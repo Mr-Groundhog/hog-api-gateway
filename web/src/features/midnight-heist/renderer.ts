@@ -10,6 +10,7 @@ the Free Software Foundation, either version 3 of the License, or
 import {
   GAME_WIDTH as W,
   GAME_HEIGHT as H,
+  MAGNET_RADIUS,
   type Coin,
   type Item,
   type Patrol,
@@ -229,7 +230,7 @@ export class HeistRenderer {
       ctx.strokeStyle = 'rgba(156,220,224,.22)'
       ctx.lineWidth = 1.5
       ctx.beginPath()
-      ctx.arc(player.x, player.y, 90, 0, Math.PI * 2)
+      ctx.arc(player.x, player.y, MAGNET_RADIUS, 0, Math.PI * 2)
       ctx.stroke()
     }
     for (const c of coins) if (c.alive) this.drawCoin(c, t)

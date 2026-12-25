@@ -23,7 +23,7 @@ const (
 	RegistrationApplicationSendFailed = "send_failed"
 	RegistrationApplicationSent       = "sent"
 
-	RegistrationApplicationCodeLifetime    = 24 * time.Hour
+	RegistrationApplicationCodeLifetime    = 48 * time.Hour
 	RegistrationApplicationDeliveryTimeout = 5 * time.Minute
 	registrationApplicationIPWindow        = 24 * time.Hour
 	registrationApplicationReceiptLifetime = 30 * 24 * time.Hour

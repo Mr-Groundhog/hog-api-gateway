@@ -17,6 +17,7 @@ export const GAME_WIDTH = 900
 export const GAME_HEIGHT = 540
 export const GAME_DURATION = 50
 export const MAX_SCORE = 9999
+export const MAGNET_RADIUS = 80
 const STEP_MS = 20
 
 export type Coin = {
@@ -336,7 +337,7 @@ export class CoinCaptureGame {
     const alive: Coin[] = []
     for (const coin of this.coins) {
       let proximity = Math.hypot(coin.x - this.player.x, coin.y - this.player.y)
-      if (this.magnetT > 0 && proximity < 110) {
+      if (this.magnetT > 0 && proximity < MAGNET_RADIUS) {
         const divisor = Math.max(1, proximity)
         coin.x += ((this.player.x - coin.x) / divisor) * 220 * dt
         coin.y += ((this.player.y - coin.y) / divisor) * 220 * dt
@@ -352,7 +353,7 @@ export class CoinCaptureGame {
       this.comboUntil = this.fixedElapsed + 2500
       const base = coin.value === 3 ? 50 : 10
       const points = Math.round(
-        base * this.snapshot().multiplier * (this.magnetT > 0 ? 1.25 : 1)
+        base * this.snapshot().multiplier * (this.magnetT > 0 ? 1.2 : 1)
       )
       const previous = this.score
       this.score = Math.min(MAX_SCORE, this.score + points)
@@ -380,7 +381,7 @@ export class CoinCaptureGame {
       }
       let color = '#d9afff'
       if (item.type === 'magnet') {
-        this.magnetT = 6
+        this.magnetT = 4.5
         color = '#bce8ef'
       } else if (item.type === 'smoke') {
         this.smokeT = 5
@@ -422,7 +423,7 @@ export class CoinCaptureGame {
       mode: this.mode,
       score: this.score,
       seconds: Math.ceil(GAME_DURATION - this.elapsed),
-      multiplier,
+      multiplier: Math.min(multiplier, 5),
       status,
       coinsCollected: this.coinsCollected,
     }

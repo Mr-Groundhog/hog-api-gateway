@@ -170,7 +170,7 @@ func TestRegistrationCodeApplicationWorkflow(t *testing.T) {
 	require.Equal(t, 1, approvals)
 	assert.Equal(t, application.Email, issued.application.Email)
 	assert.Equal(t, "注册码申请(first@example.com)", issued.code.Name)
-	assert.Equal(t, approvedAt.Add(24*time.Hour).Unix(), issued.code.ExpiredTime)
+	assert.Equal(t, approvedAt.Add(48*time.Hour).Unix(), issued.code.ExpiredTime)
 	assert.Equal(t, RegistrationApplicationSending, issued.application.Status)
 	assert.Contains(t, []int{7, 8}, issued.application.ReviewedBy)
 	var codeCount int64
@@ -185,6 +185,7 @@ func TestRegistrationCodeApplicationWorkflow(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, issued.code.Id, retryCode.Id)
 	assert.Equal(t, issued.code.Key, retryCode.Key)
+	assert.Equal(t, issued.code.ExpiredTime, retryCode.ExpiredTime)
 	status, err = FinishRegistrationCodeApplicationDelivery(ctx, application.Id, retried.DeliveryStartedAt, true, retryAt)
 	require.NoError(t, err)
 	assert.Equal(t, RegistrationApplicationSent, status)
@@ -192,12 +193,13 @@ func TestRegistrationCodeApplicationWorkflow(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "approved", state)
 
-	_, _, err = SubmitRegistrationCodeApplication(ctx, application.Email, "when still valid", "en", "192.0.2.20", now.Add(26*time.Hour))
+	_, _, err = SubmitRegistrationCodeApplication(ctx, application.Email, "when still valid", "en", "192.0.2.20", approvedAt.Add(25*time.Hour))
 	require.NoError(t, err)
 	items, _, err = ListRegistrationCodeApplications(ctx, "", RegistrationApplicationPending, 0, 10)
 	require.NoError(t, err)
 	assert.Empty(t, items)
-	_, _, err = SubmitRegistrationCodeApplication(ctx, application.Email, "after expiration", "en", "192.0.2.20", now.Add(49*time.Hour+time.Second))
+	expiredAt := approvedAt.Add(48*time.Hour + time.Second)
+	_, _, err = SubmitRegistrationCodeApplication(ctx, application.Email, "after expiration", "en", "192.0.2.20", expiredAt)
 	require.NoError(t, err)
 	items, _, err = ListRegistrationCodeApplications(ctx, "", RegistrationApplicationPending, 0, 10)
 	require.NoError(t, err)
@@ -206,7 +208,7 @@ func TestRegistrationCodeApplicationWorkflow(t *testing.T) {
 
 	account := User{Username: "new-account", AffCode: "reg-new-account", Email: application.Email}
 	require.NoError(t, db.Create(&account).Error)
-	_, _, err = BeginRegistrationCodeApplicationDelivery(ctx, items[0].Id, 1, false, now.Add(50*time.Hour))
+	_, _, err = BeginRegistrationCodeApplicationDelivery(ctx, items[0].Id, 1, false, approvedAt.Add(49*time.Hour))
 	assert.ErrorIs(t, err, ErrEmailAlreadyTaken)
 	items, _, err = ListRegistrationCodeApplications(ctx, "", RegistrationApplicationPending, 0, 10)
 	require.NoError(t, err)

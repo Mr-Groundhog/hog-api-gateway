@@ -50,8 +50,8 @@ function activeRound(): GameStatus<StarMap> {
     game: {
       stages: [
         {
-          endMs: 8000,
-          limitMs: 8000,
+          endMs: 10_000,
+          limitMs: 10_000,
           value: 60,
           bonus: 100,
           portals: [],
@@ -186,6 +186,7 @@ describe('Star Pinball controls', () => {
     await screen.findByRole('button', {
       name: 'Drag to aim · Release to launch',
     })
+    expect(screen.getByText('10s')).toBeVisible()
     expect(
       screen.queryByRole('complementary', { name: 'Player rankings' })
     ).not.toBeInTheDocument()
@@ -198,7 +199,7 @@ describe('Star Pinball controls', () => {
     fireEvent.pointerMove(board, { clientX: 160, clientY: 100 })
     fireEvent.pointerUp(board, { clientX: 160, clientY: 100 })
     frame(200)
-    expect(screen.getByText('8s')).toBeVisible()
+    expect(screen.getByText('10s')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Burst now' })).toBeEnabled()
     fireEvent.pointerDown(board, { clientX: 20, clientY: 320 })
     fireEvent.pointerUp(board, { clientX: 20, clientY: 320 })
@@ -209,8 +210,8 @@ describe('Star Pinball controls', () => {
     ).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Exit fullscreen' }))
     expect(screen.getByRole('button', { name: 'Fullscreen' })).toBeVisible()
-    frame(8000)
-    frame(8800)
+    frame(10_000)
+    frame(10_800)
     const trace = [
       { elapsed_ms: 0, x: 0, y: -1000 },
       { elapsed_ms: 200, x: 0, y: 0 },
@@ -236,8 +237,8 @@ describe('Star Pinball controls', () => {
     if (!view.game) throw new Error('Missing star map')
     view.game.stages.push({
       ...view.game.stages[0],
-      endMs: 18_000,
-      limitMs: 10_000,
+      endMs: 23_000,
+      limitMs: 13_000,
     })
     vi.mocked(getGameStatus).mockResolvedValue({ ...view, server_time: 11_000 })
     renderGame()
@@ -249,7 +250,7 @@ describe('Star Pinball controls', () => {
     fireEvent.keyDown(board, { key: 'ArrowRight' })
     fireEvent.keyDown(board, { key: ' ' })
     frame(80)
-    expect(screen.getByText('8s')).toBeVisible()
+    expect(screen.getByText('13s')).toBeVisible()
     expect(screen.getByTitle('Space Rift')).toBeVisible()
     fireEvent.keyDown(board, { key: ' ', repeat: true })
     expect(screen.getByRole('button', { name: 'Burst now' })).toBeEnabled()
