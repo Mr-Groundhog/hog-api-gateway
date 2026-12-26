@@ -68,7 +68,6 @@
 .site-loading__content {
   width: 100%;
   max-width: 32rem;
-  animation: site-loading-enter 650ms ease-out both;
 }
 
 .site-loading__emblem {
@@ -298,17 +297,6 @@
   border-radius: 3px;
   outline: 2px solid var(--loading-primary);
   outline-offset: 4px;
-}
-
-@keyframes site-loading-enter {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 @keyframes site-loading-orbit {

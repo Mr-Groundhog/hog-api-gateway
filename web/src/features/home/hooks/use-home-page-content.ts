@@ -16,8 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import i18next from 'i18next'
-import { useEffect, useState } from 'react'
 
 import { isHttpUrl } from '@/lib/content-format'
 import { handleServerError } from '@/lib/handle-server-error'
@@ -27,56 +27,45 @@ import type { HomePageContentResult } from '../types'
 
 const STORAGE_KEY = 'home_page_content'
 
-/**
- * Hook to load and manage custom home page content
- * Supports both Markdown/HTML content and iframe URLs
- */
-export function useHomePageContent(): HomePageContentResult {
-  const [content, setContent] = useState<string>('')
-  const [isLoaded, setIsLoaded] = useState(false)
-
-  useEffect(() => {
-    let mounted = true
-
-    const loadContent = async () => {
-      // Load from localStorage first for immediate display
-      const cached = localStorage.getItem(STORAGE_KEY)
-      if (cached && mounted) {
-        setContent(cached)
-      }
-
+/** Share homepage content between the route loader and mounted consumers. */
+export const homePageContentQueryOptions = queryOptions({
+  queryKey: ['home-page-content'],
+  queryFn: async (): Promise<string> => {
+    let response
+    try {
+      response = await getHomePageContent()
+    } catch (error) {
+      handleServerError(error, i18next.t('Failed to load home page content'))
       try {
-        const response = await getHomePageContent()
-        const { success, data } = response
-
-        if (!mounted) return
-
-        if (success && data) {
-          setContent(data)
-          localStorage.setItem(STORAGE_KEY, data)
-        } else {
-          // Clear content if API returns empty
-          setContent('')
-          localStorage.removeItem(STORAGE_KEY)
-        }
-      } catch (error) {
-        if (!mounted) return
-        handleServerError(error, i18next.t('Failed to load home page content'))
-      } finally {
-        if (mounted) {
-          setIsLoaded(true)
-        }
+        return localStorage.getItem(STORAGE_KEY) || ''
+      } catch {
+        return ''
       }
     }
 
-    loadContent()
-
-    return () => {
-      mounted = false
+    const content = response.success ? response.data || '' : ''
+    try {
+      if (content) {
+        localStorage.setItem(STORAGE_KEY, content)
+      } else {
+        localStorage.removeItem(STORAGE_KEY)
+      }
+    } catch {
+      // Storage may be unavailable; the in-memory query still holds the content.
     }
-  }, [])
 
-  const isUrl = isHttpUrl(content)
+    return content
+  },
+  staleTime: 5 * 60 * 1000,
+  retry: false,
+  refetchOnWindowFocus: false,
+  meta: { errorToast: false },
+})
 
-  return { content, isLoaded, isUrl }
+/** Supports Markdown/HTML content and iframe URLs without a second mount-time fetch. */
+export function useHomePageContent(): HomePageContentResult {
+  const query = useQuery(homePageContentQueryOptions)
+  const content = query.data || ''
+
+  return { content, isLoaded: !query.isPending, isUrl: isHttpUrl(content) }
 }

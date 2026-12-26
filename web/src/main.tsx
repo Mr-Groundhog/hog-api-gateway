@@ -21,7 +21,6 @@ import { RouterProvider, createRouter } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import ReactDOM from 'react-dom/client'
 
-import { HomeLoading } from '@/features/home/components/home-loading'
 import { installBuildMetadata } from '@/lib/build-metadata'
 import { applyFaviconToDom } from '@/lib/dom-utils'
 import '@/lib/dayjs'
@@ -55,9 +54,6 @@ const router = createRouter({
   context: { queryClient },
   defaultPreload: 'intent',
   defaultPreloadStaleTime: 0,
-  defaultPendingComponent: HomeLoading,
-  defaultPendingMs: 0,
-  defaultPendingMinMs: 0,
 })
 
 // Register the router instance for type safety
@@ -105,19 +101,25 @@ i18n.on('languageChanged', () => {
     /* empty */
   }
 })()
-// The initial document contains a readable homepage for crawlers and clients
-// without JavaScript. Replace it with the interactive app once the bundle loads.
+// Keep the initial loading document in place until the first route and its
+// data are ready. Mounting earlier would replace it with several loading views.
 const root = ReactDOM.createRoot(rootElement)
-root.render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider>
-        <FontProvider>
-          <DirectionProvider>
-            <RouterProvider router={router} />
-          </DirectionProvider>
-        </FontProvider>
-      </ThemeProvider>
-    </QueryClientProvider>
-  </StrictMode>
-)
+void router
+  .load()
+  // Route errors still need React to mount their error components.
+  .catch(() => undefined)
+  .then(() => {
+    root.render(
+      <StrictMode>
+        <QueryClientProvider client={queryClient}>
+          <ThemeProvider>
+            <FontProvider>
+              <DirectionProvider>
+                <RouterProvider router={router} />
+              </DirectionProvider>
+            </FontProvider>
+          </ThemeProvider>
+        </QueryClientProvider>
+      </StrictMode>
+    )
+  })

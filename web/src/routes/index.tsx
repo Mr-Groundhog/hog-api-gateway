@@ -19,7 +19,13 @@ For commercial licensing, please contact support@quantumnous.com
 import { createFileRoute } from '@tanstack/react-router'
 
 import { Home } from '@/features/home'
+import { homePageContentQueryOptions } from '@/features/home/hooks/use-home-page-content'
 
 export const Route = createFileRoute('/')({
+  loader: ({ context }) =>
+    context.queryClient.ensureQueryData({
+      ...homePageContentQueryOptions,
+      revalidateIfStale: true,
+    }),
   component: Home,
 })

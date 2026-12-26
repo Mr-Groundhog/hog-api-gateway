@@ -66,11 +66,7 @@ export function Home() {
   }, [isUrl, syncIframePreferences])
 
   if (!isLoaded) {
-    return (
-      <PublicLayout showMainContainer={false}>
-        <HomeLoading />
-      </PublicLayout>
-    )
+    return <HomeLoading />
   }
 
   if (content) {
