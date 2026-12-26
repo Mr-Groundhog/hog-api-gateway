@@ -1,0 +1,369 @@
+/* Shared by the initial HTML and the React homepage while content loads. */
+.site-loading {
+  --loading-background: var(--background, #fff);
+  --loading-foreground: var(--foreground, #17212f);
+  --loading-primary: var(--primary, oklch(0.692 0.141 243.716));
+  --loading-muted: var(--muted-foreground, #64748b);
+  --loading-border: var(--border, #e7ebf0);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-height: 100svh;
+  box-sizing: border-box;
+  place-items: center;
+  overflow: hidden;
+  padding: 5.5rem 1.5rem 3rem;
+  background: var(--loading-background);
+  color: var(--loading-foreground);
+  font-family: var(
+    --font-body,
+    'Public Sans Variable',
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif
+  );
+  text-align: center;
+}
+
+.dark .site-loading {
+  --loading-background: var(--background, #242424);
+  --loading-foreground: var(--foreground, #f1f5f9);
+  --loading-primary: var(--primary, oklch(0.54 0.142 248.516));
+  --loading-muted: var(--muted-foreground, #a0a7b2);
+  --loading-border: var(--border, #383838);
+}
+
+.site-loading::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse 28rem 20rem at 50% 38%,
+      color-mix(in oklch, var(--loading-primary) 9%, transparent),
+      transparent 80%
+    ),
+    linear-gradient(
+      color-mix(in oklch, var(--loading-primary) 5%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      90deg,
+      color-mix(in oklch, var(--loading-primary) 5%, transparent) 1px,
+      transparent 1px
+    );
+  background-size:
+    auto,
+    44px 44px,
+    44px 44px;
+  mask-image: radial-gradient(
+    ellipse 65% 65% at 50% 42%,
+    #000 20%,
+    transparent 90%
+  );
+  pointer-events: none;
+  content: '';
+}
+
+.site-loading__content {
+  width: 100%;
+  max-width: 32rem;
+  animation: site-loading-enter 650ms ease-out both;
+}
+
+.site-loading__emblem {
+  position: relative;
+  display: grid;
+  width: 10rem;
+  height: 10rem;
+  margin: 0 auto 2.25rem;
+  place-items: center;
+}
+
+.site-loading__emblem::before {
+  position: absolute;
+  inset: 1.5rem;
+  border-radius: 50%;
+  background: color-mix(in oklch, var(--loading-primary) 17%, transparent);
+  filter: blur(22px);
+  animation: site-loading-breathe 4s ease-in-out infinite;
+  content: '';
+}
+
+.site-loading__orbit {
+  position: absolute;
+  inset: 0;
+  border: 1px solid color-mix(in oklch, var(--loading-primary) 18%, transparent);
+  border-radius: 50%;
+  animation: site-loading-orbit 18s linear infinite;
+}
+
+.site-loading__orbit::before,
+.site-loading__orbit::after {
+  position: absolute;
+  top: -3px;
+  left: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--loading-primary);
+  box-shadow: 0 0 12px
+    color-mix(in oklch, var(--loading-primary) 45%, transparent);
+  content: '';
+}
+
+.site-loading__orbit::after {
+  top: auto;
+  bottom: -2px;
+  width: 4px;
+  height: 4px;
+  opacity: 0.5;
+}
+
+.site-loading__orbit--inner {
+  inset: 13px;
+  border-style: dashed;
+  border-color: color-mix(in oklch, var(--loading-primary) 13%, transparent);
+  animation-duration: 26s;
+  animation-direction: reverse;
+}
+
+.site-loading__orbit--inner::before {
+  width: 4px;
+  height: 4px;
+  top: -2px;
+}
+
+.site-loading__orbit--inner::after {
+  display: none;
+}
+
+.site-loading__mark {
+  position: relative;
+  display: grid;
+  width: 4.75rem;
+  height: 4.75rem;
+  place-items: center;
+  border: 1px solid
+    color-mix(in oklch, var(--loading-primary) 24%, var(--loading-border));
+  border-radius: calc(var(--radius, 1rem) * 1.4);
+  background: linear-gradient(
+    145deg,
+    color-mix(in oklch, var(--loading-primary) 9%, var(--loading-background)),
+    var(--loading-background)
+  );
+  box-shadow:
+    0 12px 32px -16px
+      color-mix(in oklch, var(--loading-primary) 35%, transparent),
+    inset 0 1px 0
+      color-mix(in oklch, var(--loading-background) 80%, transparent);
+  color: var(--loading-primary);
+  font-family: 'Noto Serif SC', 'Songti SC', SimSun, serif;
+  font-size: 2.15rem;
+  line-height: 1;
+  animation: site-loading-float 5s ease-in-out infinite;
+}
+
+.site-loading__spark {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border: 1px solid color-mix(in oklch, var(--loading-primary) 50%, transparent);
+  transform: rotate(45deg);
+}
+
+.site-loading__spark--first {
+  top: 18px;
+  right: -14px;
+}
+
+.site-loading__spark--second {
+  bottom: 21px;
+  left: -19px;
+  width: 7px;
+  height: 7px;
+  opacity: 0.5;
+}
+
+.site-loading__copy h1 {
+  margin: 0;
+  color: var(--loading-foreground);
+  font-size: clamp(1.875rem, 6vw, 2.5rem);
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+}
+
+.site-loading__copy h1 > span {
+  display: table;
+  margin: 1rem auto 0;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid color-mix(in oklch, var(--loading-primary) 18%, transparent);
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--loading-primary) 6%, transparent);
+  color: var(--loading-primary);
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  line-height: 1.5;
+  -webkit-text-fill-color: currentColor;
+}
+
+.site-loading__copy p {
+  max-width: 27rem;
+  margin: 1.25rem auto 0;
+  color: var(--loading-muted);
+  font-size: 0.875rem;
+  line-height: 1.9;
+  text-wrap: pretty;
+}
+
+.site-loading__progress {
+  width: 8rem;
+  height: 2px;
+  margin: 2rem auto 1rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--loading-primary) 12%, transparent);
+}
+
+.site-loading__progress::after {
+  display: block;
+  width: 55%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--loading-primary),
+    transparent
+  );
+  animation: site-loading-progress 2s ease-in-out infinite;
+  content: '';
+}
+
+.site-loading__status {
+  display: flex;
+  min-height: 1.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--loading-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.03em;
+}
+
+.site-loading__status svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--loading-primary);
+}
+
+.site-loading__status-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--loading-primary);
+  animation: site-loading-breathe 2s ease-in-out infinite;
+}
+
+.site-loading__links {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1.25rem;
+  margin-top: 2.5rem;
+}
+
+.site-loading__link {
+  padding: 0.4rem 0.15rem;
+  border-bottom: 1px solid transparent;
+  color: var(--loading-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  text-decoration: none;
+  transition:
+    color 160ms,
+    border-color 160ms;
+}
+
+.site-loading__link:hover {
+  border-color: color-mix(in oklch, var(--loading-primary) 30%, transparent);
+  color: var(--loading-primary);
+}
+
+.site-loading__link:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--loading-primary);
+  outline-offset: 4px;
+}
+
+@keyframes site-loading-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes site-loading-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes site-loading-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes site-loading-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes site-loading-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(285%);
+  }
+}
+
+@media (max-width: 480px) {
+  .site-loading {
+    padding: 5rem 1.5rem 2rem;
+  }
+  .site-loading__emblem {
+    margin-bottom: 1.75rem;
+    transform: scale(0.9);
+  }
+  .site-loading__copy p {
+    font-size: 0.8125rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-loading *,
+  .site-loading *::before,
+  .site-loading *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

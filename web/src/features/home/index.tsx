@@ -27,6 +27,8 @@ import { isLikelyHtml } from '@/lib/content-format'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { CTA, Features, Hero, HowItWorks, Stats } from './components'
+import { HomeLoading } from './components/home-loading'
+import { SiteIntroduction } from './components/site-introduction'
 import { useHomePageContent } from './hooks'
 
 export function Home() {
@@ -36,6 +38,11 @@ export function Home() {
   const { auth } = useAuthStore()
   const isAuthenticated = !!auth.user
   const { content, isLoaded, isUrl } = useHomePageContent()
+  const introduction = (
+    <section className='mx-auto max-w-6xl px-6 pt-24 pb-8'>
+      <SiteIntroduction compact />
+    </section>
+  )
 
   const syncIframePreferences = useCallback(() => {
     try {
@@ -61,9 +68,7 @@ export function Home() {
   if (!isLoaded) {
     return (
       <PublicLayout showMainContainer={false}>
-        <main className='flex min-h-screen items-center justify-center'>
-          <div className='text-muted-foreground'>{t('Loading...')}</div>
-        </main>
+        <HomeLoading />
       </PublicLayout>
     )
   }
@@ -72,6 +77,7 @@ export function Home() {
     if (isUrl) {
       return (
         <PublicLayout showMainContainer={false}>
+          {introduction}
           {/*
             allow-top-navigation-by-user-activation: the custom home page URL is
             admin-configured (trusted); this lets its target="_top" nav/menu links
@@ -97,6 +103,7 @@ export function Home() {
     if (contentIsHtml) {
       return (
         <PublicLayout showMainContainer={false}>
+          {introduction}
           <RichContent
             mode='html'
             htmlVariant='isolated'
@@ -109,6 +116,7 @@ export function Home() {
 
     return (
       <PublicLayout>
+        <SiteIntroduction compact />
         <div className='mx-auto max-w-6xl px-4 py-8'>
           <RichContent
             mode='markdown'

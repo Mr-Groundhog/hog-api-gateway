@@ -1,16 +1,24 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="google" content="notranslate" />
 
     <!-- Primary Meta Tags -->
-    <title>New API</title>
-    <meta name="title" content="New API" />
+    <title>一梦五千年 - AI 公益站</title>
+    <meta name="title" content="一梦五千年 - AI 公益站" />
     <meta
       name="description"
-      content="Unified AI API gateway and admin dashboard."
+      content="一梦五千年是面向开发者与 AI 爱好者的公益站，提供大模型 API 接入与在线工具，帮助更多人学习、探索和使用 AI。"
+    />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="一梦五千年" />
+    <meta property="og:title" content="一梦五千年 - AI 公益站" />
+    <meta
+      property="og:description"
+      content="一梦五千年是面向开发者与 AI 爱好者的公益站，提供大模型 API 接入与在线工具，帮助更多人学习、探索和使用 AI。"
     />
 
     <meta name="theme-color" content="#fff" />
@@ -31,11 +39,58 @@
         document.documentElement.classList.add(theme)
       })()
     </script>
+    <link rel="stylesheet" href="/site-loading.css" />
+    <style>
+      body {
+        margin: 0;
+      }
+      html.dark {
+        background: #242424;
+      }
+    </style>
+    <noscript>
+      <style>
+        .site-loading__progress,
+        .site-loading__status {
+          display: none;
+        }
+      </style>
+    </noscript>
     <!--umami-->
     <!--Google Analytics-->
   </head>
 
   <body>
-    <div id="root" translate="no" class="notranslate"></div>
+    <div id="root" translate="no" class="notranslate">
+      <main id="site-introduction" class="site-loading">
+        <div class="site-loading__content">
+          <div class="site-loading__emblem" aria-hidden="true">
+            <span class="site-loading__orbit"></span>
+            <span class="site-loading__orbit site-loading__orbit--inner"></span>
+            <span class="site-loading__spark site-loading__spark--first"></span>
+            <span
+              class="site-loading__spark site-loading__spark--second"
+            ></span>
+            <span class="site-loading__mark">梦</span>
+          </div>
+          <div class="site-loading__copy">
+            <h1>一梦五千年<span>AI 公益站</span></h1>
+            <p>
+              一梦五千年是面向开发者与 AI 爱好者的公益站，提供大模型 API
+              接入与在线工具，帮助更多人学习、探索和使用 AI。
+            </p>
+          </div>
+          <div class="site-loading__progress" aria-hidden="true"></div>
+          <p class="site-loading__status" role="status">
+            <span class="site-loading__status-dot" aria-hidden="true"></span>
+            正在加载…
+          </p>
+          <nav class="site-loading__links" aria-label="网站导航">
+            <a class="site-loading__link" href="/about">关于本站</a>
+            <a class="site-loading__link" href="/pricing">模型与价格</a>
+          </nav>
+        </div>
+      </main>
+    </div>
   </body>
 </html>
