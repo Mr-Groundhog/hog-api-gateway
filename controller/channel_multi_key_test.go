@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
@@ -16,7 +17,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestMultiKeyEnableRestoresOnlyExhaustedChannels(t *testing.T) {
+func setupChannelManagementTest(t *testing.T) {
+	t.Helper()
 	previousDB, previousLogDB := model.DB, model.LOG_DB
 	previousType, previousLogType := common.MainDatabaseType(), common.LogDatabaseType()
 	previousMaster, previousCache, previousRedis, previousSQLite := common.IsMasterNode, common.MemoryCacheEnabled, common.RedisEnabled, common.SQLitePath
@@ -37,6 +39,50 @@ func TestMultiKeyEnableRestoresOnlyExhaustedChannels(t *testing.T) {
 	model.LOG_DB = database
 	common.SetLogDatabaseType(common.MainDatabaseType())
 	require.NoError(t, database.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.User{}, &model.Log{}, &model.AuditLog{}))
+}
+
+func TestMultiKeyStatusPreservesDiagnosticsAndMasksKeys(t *testing.T) {
+	setupChannelManagementTest(t)
+	keys := []string{
+		"short", "123456789", "123456789012345",
+		"sk-test-credential-1234", "密钥🌟-credential-1234",
+	}
+	channel := model.Channel{
+		Name: "key-status-merge", Type: 1, Key: strings.Join(keys, "\n"),
+		Models: "test-model", Group: "default", Status: common.ChannelStatusEnabled,
+		ChannelInfo: model.ChannelInfo{
+			IsMultiKey: true, MultiKeySize: len(keys),
+			MultiKeyLastError:     map[int]string{0: "Provider temporarily unavailable"},
+			MultiKeyLastErrorTime: map[int]int64{0: 1735689600},
+		},
+	}
+	require.NoError(t, model.DB.Create(&channel).Error)
+	t.Cleanup(func() { require.NoError(t, model.DB.Unscoped().Delete(&channel).Error) })
+	payload, err := common.Marshal(MultiKeyManageRequest{ChannelId: channel.Id, Action: "get_key_status"})
+	require.NoError(t, err)
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/channel/multi_key", bytes.NewReader(payload))
+	c.Request.Header.Set("Content-Type", "application/json")
+	ManageMultiKeys(c)
+	var response struct {
+		Success bool                   `json:"success"`
+		Data    MultiKeyStatusResponse `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
+	require.True(t, response.Success, recorder.Body.String())
+	require.Len(t, response.Data.Keys, len(keys))
+	for index, preview := range []string{"****", "****", "****", "sk-t**********1234", "****"} {
+		assert.Equal(t, preview, response.Data.Keys[index].KeyPreview)
+		assert.NotContains(t, recorder.Body.String(), keys[index])
+	}
+	assert.Equal(t, "Provider temporarily unavailable", response.Data.Keys[0].LastError)
+	assert.EqualValues(t, 1735689600, response.Data.Keys[0].LastErrorTime)
+}
+
+func TestMultiKeyEnableRestoresOnlyExhaustedChannels(t *testing.T) {
+	setupChannelManagementTest(t)
+	database := model.DB
 	root := &model.User{Username: "multi-key-review-root", Role: common.RoleRootUser, Status: common.UserStatusEnabled}
 	require.NoError(t, database.Create(root).Error)
 	t.Cleanup(func() { require.NoError(t, database.Unscoped().Delete(root).Error) })

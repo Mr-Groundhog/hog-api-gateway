@@ -5,17 +5,23 @@ import (
 	"encoding/base64"
 	"errors"
 	"net"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/setting/system_setting"
+	"github.com/glebarez/sqlite"
 	"github.com/go-redis/redis/v8"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/pquerna/otp/totp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/mysql"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
 
@@ -273,6 +279,57 @@ func TestPendingTwoFASetupAPIsRejectEnabledFactor(t *testing.T) {
 	assert.Zero(t, backupCodeCount)
 }
 
+func TestAuthenticatorCodeLifetime(t *testing.T) {
+	truncateTables(t)
+	factor := TwoFA{UserId: 550, IsEnabled: true, Secret: "JBSWY3DPEHPK3PXP"}
+	require.NoError(t, DB.Create(&factor).Error)
+	require.NoError(t, replaceBackupCodesWithTx(DB, factor.UserId, []string{"ABCD-1234"}))
+
+	synctest.Test(t, func(t *testing.T) {
+		current, err := totp.GenerateCode(factor.Secret, time.Now())
+		require.NoError(t, err)
+		future, err := totp.GenerateCode(factor.Secret, time.Now().Add(30*time.Second))
+		require.NoError(t, err)
+		ok, err := factor.ValidateTOTPAndUpdateUsage(future)
+		require.NoError(t, err)
+		assert.False(t, ok, "reject a code before its time window")
+		assert.Equal(t, 1, factor.FailedAttempts)
+
+		type result struct {
+			accepted bool
+			err      error
+		}
+		results := make(chan result, 2)
+		for range 2 {
+			go func(copy TwoFA) {
+				valid, err := copy.ValidateTOTPAndUpdateUsage(current)
+				results <- result{valid, err}
+			}(factor)
+		}
+		a, b := <-results, <-results
+		require.NoError(t, a.err)
+		require.NoError(t, b.err)
+		assert.NotEqual(t, a.accepted, b.accepted, "exactly one request must succeed")
+
+		ok, err = factor.ValidateBackupCodeAndUpdateUsage("ABCD-1234")
+		require.NoError(t, err)
+		require.True(t, ok)
+		require.NoError(t, factor.ResetFailedAttempts())
+		ok, err = factor.ValidateTOTPAndUpdateUsage(current)
+		require.NoError(t, err)
+		assert.False(t, ok, "recovery must not make a spent code usable again")
+		assert.Zero(t, factor.FailedAttempts, "a valid duplicate is not a bad guess")
+
+		time.Sleep(30 * time.Second) // Advance only the synctest clock.
+		ok, err = factor.ValidateTOTPAndUpdateUsage(future)
+		require.NoError(t, err)
+		require.True(t, ok)
+		ok, err = factor.ValidateTOTPAndUpdateUsage(current)
+		require.NoError(t, err)
+		assert.False(t, ok)
+	})
+}
+
 func TestSecurityFactorMutationsAdvanceUserAuthVersion(t *testing.T) {
 	truncateTables(t)
 
@@ -291,9 +348,18 @@ func TestSecurityFactorMutationsAdvanceUserAuthVersion(t *testing.T) {
 	authorization := &AuthFlowAuthorization{AuthSessionIdentity: identity, ProofID: 1, Scope: "2fa.setup", ContextHash: "setup-context", Method: "password"}
 	token, err := CreateTwoFAEnrollment(identity, authorization, "JBSWY3DPEHPK3PXP", []string{"ABCD-1234"}, time.Now().Add(time.Minute))
 	require.NoError(t, err)
-	code, err := totp.GenerateCode("JBSWY3DPEHPK3PXP", time.Now())
-	require.NoError(t, err)
-	require.NoError(t, EnableTwoFAEnrollment(identity, token, code))
+	var code string
+	synctest.Test(t, func(t *testing.T) {
+		code, err = totp.GenerateCode("JBSWY3DPEHPK3PXP", time.Now())
+		require.NoError(t, err)
+		require.NoError(t, EnableTwoFAEnrollment(identity, token, code))
+		factor, err := GetTwoFAByUserId(user.Id)
+		require.NoError(t, err)
+		require.NotNil(t, factor)
+		accepted, err := factor.ValidateTOTPAndUpdateUsage(code)
+		require.NoError(t, err)
+		assert.False(t, accepted, "the enrollment code must already be spent")
+	})
 	assertUserAuthVersion(t, user.Id, 2)
 	assert.ErrorIs(t, EnableTwoFAEnrollment(identity, token, code), ErrTwoFASetupInvalid)
 	assertUserAuthVersion(t, user.Id, 2)
@@ -387,4 +453,107 @@ func assertUserAuthVersion(t *testing.T, userID int, expected int64) {
 	var version int64
 	require.NoError(t, DB.Model(&User{}).Where("id = ?", userID).Select("auth_version").Scan(&version).Error)
 	assert.Equal(t, expected, version)
+}
+
+func TestAuthenticatorRejectsStaleFactor(t *testing.T) {
+	truncateTables(t)
+	factor := TwoFA{UserId: 551, IsEnabled: true, Secret: "JBSWY3DPEHPK3PXP"}
+	require.NoError(t, DB.Create(&factor).Error)
+	synctest.Test(t, func(t *testing.T) {
+		code, err := totp.GenerateCode(factor.Secret, time.Now())
+		require.NoError(t, err)
+		for _, change := range []map[string]any{
+			{"locked_until": time.Now().Add(time.Minute), "failed_attempts": common.MaxFailAttempts},
+			{"is_enabled": false, "locked_until": nil},
+		} {
+			require.NoError(t, DB.Model(&TwoFA{}).Where("id = ?", factor.Id).Updates(change).Error)
+			accepted, err := factor.ValidateTOTPAndUpdateUsage(code)
+			require.NoError(t, err)
+			assert.False(t, accepted)
+		}
+	})
+}
+
+// twoFABeforeStepTracking reproduces the TwoFA schema shipped in fork v1.1.39.
+type twoFABeforeStepTracking struct {
+	Id             int            `gorm:"primaryKey"`                 // Factor primary key.
+	UserId         int            `gorm:"unique;not null;index"`      // Unique owner of the factor.
+	Secret         string         `gorm:"type:varchar(255);not null"` // Stored TOTP seed.
+	IsEnabled      bool           // Whether enrollment is complete.
+	FailedAttempts int            `gorm:"default:0"` // Failed validation count.
+	LockedUntil    *time.Time     // End of the current lockout.
+	LastUsedAt     *time.Time     // Last successful factor use.
+	CreatedAt      time.Time      // Creation timestamp.
+	UpdatedAt      time.Time      // Last modification timestamp.
+	DeletedAt      gorm.DeletedAt `gorm:"index"` // Soft deletion timestamp.
+}
+
+func TestTwoFAStepTrackingMigrationDatabaseMatrix(t *testing.T) {
+	for _, dialect := range []string{"sqlite", "mysql", "postgres"} {
+		t.Run(dialect, func(t *testing.T) {
+			var driver gorm.Dialector
+			switch dialect {
+			case "sqlite":
+				driver = sqlite.Open(filepath.Join(t.TempDir(), "twofa.db"))
+			case "mysql":
+				dsn := os.Getenv("TEST_MYSQL_DSN")
+				if dsn == "" {
+					t.Skip("TEST_MYSQL_DSN not configured")
+				}
+				driver = mysql.Open(dsn)
+			case "postgres":
+				dsn := os.Getenv("TEST_POSTGRES_DSN")
+				if dsn == "" {
+					t.Skip("TEST_POSTGRES_DSN not configured")
+				}
+				driver = postgres.Open(dsn)
+			}
+			recorder := &migrationSQLRecorder{}
+			db, err := gorm.Open(driver, &gorm.Config{Logger: recorder})
+			require.NoError(t, err)
+			pool, err := db.DB()
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, pool.Close()) })
+			versionSQL := "SELECT VERSION()"
+			if dialect == "sqlite" {
+				versionSQL = "SELECT sqlite_version()"
+			}
+			var version string
+			require.NoError(t, db.Raw(versionSQL).Scan(&version).Error)
+			t.Logf("database: %s", version)
+			for _, mode := range []string{"fresh", "upgrade"} {
+				t.Run(mode, func(t *testing.T) {
+					table := "merge_twofa_" + mode
+					t.Cleanup(func() { require.NoError(t, db.Migrator().DropTable(table)) })
+					if mode == "upgrade" {
+						require.NoError(t, db.Table(table).AutoMigrate(&twoFABeforeStepTracking{}))
+						previous := twoFABeforeStepTracking{UserId: 900, Secret: "JBSWY3DPEHPK3PXP", IsEnabled: true, FailedAttempts: 2}
+						require.NoError(t, db.Table(table).Create(&previous).Error)
+					}
+					require.NoError(t, db.Table(table).AutoMigrate(&TwoFA{}))
+					var factor TwoFA
+					if mode == "upgrade" {
+						require.NoError(t, db.Table(table).Where("user_id = ?", 900).First(&factor).Error)
+						assert.Equal(t, "JBSWY3DPEHPK3PXP", factor.Secret)
+						assert.True(t, factor.IsEnabled)
+						assert.Equal(t, 2, factor.FailedAttempts)
+						assert.Zero(t, factor.LastUsedStep)
+					} else {
+						factor = TwoFA{UserId: 900, Secret: "JBSWY3DPEHPK3PXP", IsEnabled: true}
+						require.NoError(t, db.Table(table).Create(&factor).Error)
+					}
+					require.NoError(t, db.Table(table).Model(&TwoFA{}).Where("id = ?", factor.Id).Update("last_used_step", 123).Error)
+					for range 2 {
+						recorder.reset()
+						require.NoError(t, db.Table(table).AutoMigrate(&TwoFA{}))
+						assert.Empty(t, recorder.schemaMutations(), "restarting must not repeat schema changes")
+					}
+					require.NoError(t, db.Table(table).First(&factor, factor.Id).Error)
+					assert.EqualValues(t, 123, factor.LastUsedStep, "migration must preserve spent codes")
+					duplicate := TwoFA{UserId: factor.UserId, Secret: factor.Secret}
+					assert.Error(t, db.Table(table).Create(&duplicate).Error, "factor ownership must stay unique")
+				})
+			}
+		})
+	}
 }
