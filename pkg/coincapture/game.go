@@ -262,7 +262,7 @@ func (game *Game) step() {
 		}
 		bonus := 1.0
 		if game.MagnetT > 0 {
-			bonus = 1.2
+			bonus = 1.1
 		}
 		points := int(math.Round(base * game.Multiplier() * bonus))
 		previous := game.Score

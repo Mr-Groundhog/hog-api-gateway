@@ -91,12 +91,12 @@ describe('CoinCaptureGame scoring', () => {
   it.each([
     { name: 'base points', combo: 0, magnetT: 0, multT: 0, score: 0, want: 60 },
     {
-      name: 'magnet adds twenty percent',
+      name: 'magnet adds ten percent',
       combo: 0,
       magnetT: 4.5,
       multT: 0,
       score: 0,
-      want: 72,
+      want: 66,
     },
     {
       name: 'expired magnet gives no bonus',
@@ -136,7 +136,7 @@ describe('CoinCaptureGame scoring', () => {
       magnetT: 4.5,
       multT: 6,
       score: 0,
-      want: 360,
+      want: 330,
     },
     {
       name: 'expired double gem leaves combo and magnet bonus',
@@ -144,7 +144,7 @@ describe('CoinCaptureGame scoring', () => {
       magnetT: 4.5,
       multT: 0.02,
       score: 0,
-      want: 216,
+      want: 198,
     },
     {
       name: 'round score remains capped',
@@ -185,7 +185,7 @@ describe('CoinCaptureGame magnet', () => {
       distance: 79,
       magnetT: 4.5,
       collected: 1,
-      score: 12,
+      score: 11,
     },
     {
       name: 'does not pull coins at 80 pixels',

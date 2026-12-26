@@ -353,7 +353,7 @@ export class CoinCaptureGame {
       this.comboUntil = this.fixedElapsed + 2500
       const base = coin.value === 3 ? 50 : 10
       const points = Math.round(
-        base * this.snapshot().multiplier * (this.magnetT > 0 ? 1.2 : 1)
+        base * this.snapshot().multiplier * (this.magnetT > 0 ? 1.1 : 1)
       )
       const previous = this.score
       this.score = Math.min(MAX_SCORE, this.score + points)
