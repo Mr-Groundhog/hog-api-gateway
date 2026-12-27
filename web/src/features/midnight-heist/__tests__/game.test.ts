@@ -89,14 +89,14 @@ describe('CoinCaptureGame scoring', () => {
   })
 
   it.each([
-    { name: 'base points', combo: 0, magnetT: 0, multT: 0, score: 0, want: 60 },
+    { name: 'base points', combo: 0, magnetT: 0, multT: 0, score: 0, want: 48 },
     {
       name: 'magnet adds ten percent',
       combo: 0,
       magnetT: 4.5,
       multT: 0,
       score: 0,
-      want: 66,
+      want: 53,
     },
     {
       name: 'expired magnet gives no bonus',
@@ -104,7 +104,7 @@ describe('CoinCaptureGame scoring', () => {
       magnetT: 0.02,
       multT: 0,
       score: 0,
-      want: 60,
+      want: 48,
     },
     {
       name: 'highest combo stays triple',
@@ -112,7 +112,7 @@ describe('CoinCaptureGame scoring', () => {
       magnetT: 0,
       multT: 0,
       score: 0,
-      want: 180,
+      want: 144,
     },
     {
       name: 'double gem preserves lower combo tier',
@@ -120,7 +120,7 @@ describe('CoinCaptureGame scoring', () => {
       magnetT: 0,
       multT: 6,
       score: 0,
-      want: 240,
+      want: 192,
     },
     {
       name: 'reaching twenty combo caps double gem',
@@ -128,7 +128,7 @@ describe('CoinCaptureGame scoring', () => {
       magnetT: 0,
       multT: 6,
       score: 0,
-      want: 300,
+      want: 240,
     },
     {
       name: 'magnet stacks over capped double gem',
@@ -136,7 +136,7 @@ describe('CoinCaptureGame scoring', () => {
       magnetT: 4.5,
       multT: 6,
       score: 0,
-      want: 330,
+      want: 264,
     },
     {
       name: 'expired double gem leaves combo and magnet bonus',
@@ -144,7 +144,7 @@ describe('CoinCaptureGame scoring', () => {
       magnetT: 4.5,
       multT: 0.02,
       score: 0,
-      want: 198,
+      want: 158,
     },
     {
       name: 'round score remains capped',
@@ -185,7 +185,7 @@ describe('CoinCaptureGame magnet', () => {
       distance: 79,
       magnetT: 4.5,
       collected: 1,
-      score: 11,
+      score: 9,
     },
     {
       name: 'does not pull coins at 80 pixels',

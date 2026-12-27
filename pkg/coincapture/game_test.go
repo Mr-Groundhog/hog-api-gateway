@@ -41,14 +41,14 @@ func TestReplayCoinScoring(t *testing.T) {
 		score   int
 		want    int
 	}{
-		{name: "base points", want: 60},
-		{name: "magnet adds ten percent", magnetT: 4.5, want: 66},
-		{name: "expired magnet gives no bonus", magnetT: .02, want: 60},
-		{name: "highest combo stays triple", combo: 20, want: 180},
-		{name: "double gem preserves lower combo tier", combo: 10, multT: 6, want: 240},
-		{name: "reaching twenty combo caps double gem", combo: 19, multT: 6, want: 300},
-		{name: "magnet stacks over capped double gem", combo: 20, magnetT: 4.5, multT: 6, want: 330},
-		{name: "expired double gem leaves combo and magnet bonus", combo: 20, magnetT: 4.5, multT: .02, want: 198},
+		{name: "base points", want: 48},
+		{name: "magnet adds ten percent", magnetT: 4.5, want: 53},
+		{name: "expired magnet gives no bonus", magnetT: .02, want: 48},
+		{name: "highest combo stays triple", combo: 20, want: 144},
+		{name: "double gem preserves lower combo tier", combo: 10, multT: 6, want: 192},
+		{name: "reaching twenty combo caps double gem", combo: 19, multT: 6, want: 240},
+		{name: "magnet stacks over capped double gem", combo: 20, magnetT: 4.5, multT: 6, want: 264},
+		{name: "expired double gem leaves combo and magnet bonus", combo: 20, magnetT: 4.5, multT: .02, want: 158},
 		{name: "round score remains capped", combo: 20, magnetT: 4.5, multT: 6, score: 9990, want: 9999},
 	}
 	for _, test := range tests {
@@ -84,7 +84,7 @@ func TestMagnetCollectionRange(t *testing.T) {
 		collected int
 		score     int
 	}{
-		{name: "pulls coins inside 80 pixels", distance: 79, magnetT: 4.5, collected: 1, score: 11},
+		{name: "pulls coins inside 80 pixels", distance: 79, magnetT: 4.5, collected: 1, score: 9},
 		{name: "does not pull coins at 80 pixels", distance: 80, magnetT: 4.5},
 		{name: "expired magnet cannot pull coins", distance: 79, magnetT: .02},
 	} {

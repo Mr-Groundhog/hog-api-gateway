@@ -351,7 +351,7 @@ export class CoinCaptureGame {
       this.coinsCollected++
       this.combo = this.fixedElapsed < this.comboUntil ? this.combo + 1 : 1
       this.comboUntil = this.fixedElapsed + 2500
-      const base = coin.value === 3 ? 50 : 10
+      const base = coin.value === 3 ? 40 : 8
       const points = Math.round(
         base * this.snapshot().multiplier * (this.magnetT > 0 ? 1.1 : 1)
       )

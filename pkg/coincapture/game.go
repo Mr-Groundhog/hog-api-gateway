@@ -256,9 +256,9 @@ func (game *Game) step() {
 			game.Combo = 1
 		}
 		game.ComboUntil = game.ElapsedMS + 2500
-		base := 10.0
+		base := 8.0
 		if coin.Value == 3 {
-			base = 50
+			base = 40
 		}
 		bonus := 1.0
 		if game.MagnetT > 0 {
