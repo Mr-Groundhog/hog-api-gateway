@@ -6,6 +6,10 @@ It is an engineering compliance artifact and should be kept with Docker images, 
 Scope: direct dependencies from `go.mod` (including the in-repo `relaykit` and `tokenkit` modules), `web/package.json`, and `electron/package.json`.
 Transitive dependencies should be audited before a final external release.
 
+The shared Chinese holiday calendar in `pkg/billingexpr/holiday-cn.json`
+uses [holiday-cn](https://github.com/NateScarlet/holiday-cn) data,
+Copyright (c) 2019 NateScarlet, under the [MIT license](#mit).
+
 ## Dependency Inventory
 
 | Area     | Scope       | Ecosystem | Dependency                                              | Version                              | License                 |
@@ -166,6 +170,7 @@ Transitive dependencies should be audited before a final external release.
 | web      | development | npm       | `oxlint`                                                | `1.74.0`                             | MIT                     |
 | web      | development | npm       | `shadcn`                                                | `4.13.1`                             | MIT                     |
 | web      | development | npm       | `vitest`                                                | `4.1.10`                             | MIT                     |
+
 | electron | development | npm       | `cross-env`                                             | `7.0.3`                              | MIT                     |
 | electron | development | npm       | `electron`                                              | `41.10.6`                            | MIT                     |
 | electron | development | npm       | `electron-builder`                                      | `26.15.3`                            | MIT                     |

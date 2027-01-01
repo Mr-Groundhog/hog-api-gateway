@@ -147,6 +147,9 @@ type ChannelOtherSettings struct {
 	// /v1/chat/completions endpoint. When unset, chat completions keep using
 	// the native /api/chat protocol.
 	OllamaOpenAIChat bool `json:"ollama_openai_chat,omitempty"`
+	// ChatCacheControl overrides detection of block-level cache_control on
+	// custom Chat endpoints. Nil uses the mapped model and upstream URL.
+	ChatCacheControl *bool `json:"chat_cache_control,omitempty"`
 	// ToolLossPolicy is a channel-level opt-in for request-phase conversion
 	// rejection. Empty follows the default allow policy. Accepted values:
 	// "", "allow", "safe", "strict".
@@ -246,6 +249,7 @@ const (
 	advancedCustomEndpointPathClaudeMessages         = "/v1/messages"
 	advancedCustomEndpointPathJinaRerank             = "/v1/rerank"
 	advancedCustomEndpointPathImageGeneration        = "/v1/images/generations"
+	advancedCustomEndpointPathOpenAIVideos           = "/v1/videos"
 	advancedCustomEndpointPathEmbeddings             = "/v1/embeddings"
 )
 
@@ -384,6 +388,8 @@ func advancedCustomEndpointTypeFromIncomingPath(incomingPath string) (types.Endp
 		return types.EndpointTypeJinaRerank, true
 	case advancedCustomEndpointPathImageGeneration:
 		return types.EndpointTypeImageGeneration, true
+	case advancedCustomEndpointPathOpenAIVideos:
+		return types.EndpointTypeOpenAIVideo, true
 	case advancedCustomEndpointPathEmbeddings:
 		return types.EndpointTypeEmbeddings, true
 	default:

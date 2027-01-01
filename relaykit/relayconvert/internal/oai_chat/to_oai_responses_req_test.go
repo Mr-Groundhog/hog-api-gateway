@@ -29,7 +29,7 @@ func TestChatCompletionsRequestToResponsesRequestInstructionsAndTools(t *testing
 		},
 	}
 
-	got, err := ChatCompletionsRequestToResponsesRequest(context.Background(), req)
+	got, err := ChatCompletionsRequestToResponsesRequest(context.Background(), nil, req)
 	require.NoError(t, err)
 
 	assert.Equal(t, "gpt-test", got.Model)
@@ -57,7 +57,7 @@ func TestChatCompletionsRequestToResponsesRequestImageDetail(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := ChatCompletionsRequestToResponsesRequest(context.Background(), &dto.GeneralOpenAIRequest{
+			got, err := ChatCompletionsRequestToResponsesRequest(context.Background(), nil, &dto.GeneralOpenAIRequest{
 				Model: "gpt-test",
 				Messages: []dto.Message{{Role: "user", Content: []any{
 					map[string]any{"type": "image_url", "image_url": tt.imageURL},
@@ -74,7 +74,7 @@ func TestChatCompletionsRequestToResponsesRequestImageDetail(t *testing.T) {
 func TestChatCompletionsRequestToResponsesRequestPreservesPromptCacheKey(t *testing.T) {
 	t.Run("present", func(t *testing.T) {
 		key := "session-\"quoted\"\\path\n世界"
-		got, err := ChatCompletionsRequestToResponsesRequest(context.Background(), &dto.GeneralOpenAIRequest{
+		got, err := ChatCompletionsRequestToResponsesRequest(context.Background(), nil, &dto.GeneralOpenAIRequest{
 			Model:          "gpt-test",
 			Messages:       []dto.Message{{Role: "user", Content: "hello"}},
 			PromptCacheKey: key,
@@ -91,7 +91,7 @@ func TestChatCompletionsRequestToResponsesRequestPreservesPromptCacheKey(t *test
 	})
 
 	t.Run("absent", func(t *testing.T) {
-		got, err := ChatCompletionsRequestToResponsesRequest(context.Background(), &dto.GeneralOpenAIRequest{
+		got, err := ChatCompletionsRequestToResponsesRequest(context.Background(), nil, &dto.GeneralOpenAIRequest{
 			Model:    "gpt-test",
 			Messages: []dto.Message{{Role: "user", Content: "hello"}},
 		})
@@ -113,9 +113,11 @@ func TestChatCompletionsRequestToResponsesRequestCacheControls(t *testing.T) {
 		{name: "null", options: `null`},
 		{name: "empty", options: `{}`},
 		{name: "explicit without breakpoints", options: `{"mode":"explicit"}`, wantOptions: `{"mode":"explicit"}`},
-		{name: "Responses-only TTL", options: `{"ttl":"12h"}`, wantError: "prompt_cache_options.ttl"},
-		{name: "Responses-only prewarm", options: `{"prewarm":true}`, wantError: "unsupported field \"prewarm\""},
-		{name: "malformed mode", options: `{"mode":true}`, wantError: "invalid prompt_cache_options.mode"},
+		{name: "long TTL accepted by Responses", options: `{"ttl":"12h"}`, wantOptions: `{"ttl":"12h"}`},
+		{name: "diagnostics supported by Responses", options: `{"comparison_response_id":"resp_1","prewarm":false}`, wantOptions: `{"comparison_response_id":"resp_1"}`},
+		{name: "invalid lifetime", options: `{"ttl":"24h"}`, wantError: "prompt_cache_options.ttl"},
+		{name: "Responses-only prewarm", options: `{"prewarm":true}`, wantError: "prompt_cache_options.prewarm"},
+		{name: "malformed mode", options: `{"mode":true}`, wantError: "prompt_cache_options.mode"},
 		{name: "unknown option", options: `{"extra":true}`, wantError: "unsupported field \"extra\""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -125,7 +127,7 @@ func TestChatCompletionsRequestToResponsesRequestCacheControls(t *testing.T) {
 				PromptCacheOptions:   json.RawMessage(tc.options),
 				PromptCacheRetention: json.RawMessage(tc.retention),
 			}
-			converted, err := ChatCompletionsRequestToResponsesRequest(context.Background(), request)
+			converted, err := ChatCompletionsRequestToResponsesRequest(context.Background(), nil, request)
 			if tc.wantError != "" {
 				require.ErrorContains(t, err, tc.wantError)
 				assert.Nil(t, converted)
@@ -160,8 +162,8 @@ func TestChatCompletionsRequestToResponsesRequestCacheBreakpoints(t *testing.T) 
 			wantPath: "messages[0].content[0].prompt_cache_breakpoint",
 		},
 		{
-			name:     "assistant output text cannot hold a breakpoint",
-			request:  `{"prompt_cache_options":{"mode":"implicit"},"messages":[{"role":"assistant","content":[{"type":"text","text":"prefix","prompt_cache_breakpoint":{"mode":"explicit"}}]}]}`,
+			name:     "assistant breakpoint must still be valid",
+			request:  `{"messages":[{"role":"assistant","content":[{"type":"text","text":"prefix","prompt_cache_breakpoint":{"mode":"invalid"}}]}]}`,
 			wantPath: "messages[0].content[0].prompt_cache_breakpoint",
 		},
 		{
@@ -183,7 +185,7 @@ func TestChatCompletionsRequestToResponsesRequestCacheBreakpoints(t *testing.T) 
 			var req dto.GeneralOpenAIRequest
 			require.NoError(t, kitutil.Unmarshal([]byte(tc.request), &req))
 			req.Model = "gpt-test"
-			converted, err := ChatCompletionsRequestToResponsesRequest(context.Background(), &req)
+			converted, err := ChatCompletionsRequestToResponsesRequest(context.Background(), nil, &req)
 			if tc.wantPath != "" {
 				require.ErrorContains(t, err, tc.wantPath)
 				assert.Nil(t, converted)
@@ -217,7 +219,7 @@ func TestChatCompletionsRequestToResponsesRequestPreservesQwenThinkingBudget(t *
 				},
 			}
 
-			got, err := ChatCompletionsRequestToResponsesRequest(context.Background(), req)
+			got, err := ChatCompletionsRequestToResponsesRequest(context.Background(), nil, req)
 			require.NoError(t, err)
 			assert.Equal(t, tt.budget, got.ThinkingBudget)
 
@@ -233,7 +235,7 @@ func TestChatCompletionsRequestToResponsesRequestPreservesQwenThinkingBudget(t *
 }
 
 func TestChatCompletionsRequestToResponsesRequestRejectsMultipleChoices(t *testing.T) {
-	_, err := ChatCompletionsRequestToResponsesRequest(context.Background(), &dto.GeneralOpenAIRequest{
+	_, err := ChatCompletionsRequestToResponsesRequest(context.Background(), nil, &dto.GeneralOpenAIRequest{
 		Model: "gpt-test",
 		N:     lo.ToPtr(2),
 	})
@@ -272,7 +274,7 @@ func TestChatCompletionsRequestToResponsesRequestPreservesPenalties(t *testing.T
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := ChatCompletionsRequestToResponsesRequest(context.Background(), &dto.GeneralOpenAIRequest{
+			got, err := ChatCompletionsRequestToResponsesRequest(context.Background(), nil, &dto.GeneralOpenAIRequest{
 				Model:            "gpt-test",
 				Messages:         []dto.Message{{Role: "user", Content: "hello"}},
 				FrequencyPenalty: tt.frequency,

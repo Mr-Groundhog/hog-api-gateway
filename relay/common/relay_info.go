@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -57,23 +58,24 @@ type ResponsesUsageInfo struct {
 }
 
 type ChannelMeta struct {
-	ChannelType          int
-	ChannelId            int
-	ChannelIsMultiKey    bool
-	ChannelMultiKeyIndex int
-	ChannelBaseUrl       string
-	ApiType              int
-	ApiVersion           string
-	ApiKey               string
-	Organization         string
-	ChannelCreateTime    int64
-	ParamOverride        map[string]any
-	HeadersOverride      map[string]any
-	ChannelSetting       dto.ChannelSettings
-	ChannelOtherSettings dto.ChannelOtherSettings
-	UpstreamModelName    string
-	IsModelMapped        bool
-	SupportStreamOptions bool // 是否支持流式选项
+	ChannelType              int
+	ChannelId                int
+	ChannelIsMultiKey        bool
+	ChannelMultiKeyIndex     int
+	ChannelBaseUrl           string
+	ApiType                  int
+	ApiVersion               string
+	ApiKey                   string
+	Organization             string
+	ChannelCreateTime        int64
+	ParamOverride            map[string]any
+	HeadersOverride          map[string]any
+	ChannelSetting           dto.ChannelSettings
+	ChannelOtherSettings     dto.ChannelOtherSettings
+	UpstreamModelName        string
+	IsModelMapped            bool
+	SupportStreamOptions     bool // 是否支持流式选项
+	RouteDisablesPassThrough bool
 }
 
 type TokenCountMeta struct {
@@ -212,6 +214,9 @@ type RelayInfo struct {
 	// It is surfaced onto the consume/task log's admin_info for auditing.
 	QuotaClamp *common.QuotaClamp
 
+	// The selected task price belongs to this attempt, including alias fallback.
+	TaskPriceSource string
+	TaskPriceModel  string
 	// TieredBillingSnapshot captures tiered billing rules at pre-consume time.
 	// Auto-group retries refresh its group-dependent fields before each attempt
 	// and again before settlement. Non-nil only when billing mode is "tiered_expr".
@@ -381,7 +386,16 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 		channelMeta.ChannelOtherSettings = channelOtherSettings
 	}
 
+	if providerPlugin && c.Request != nil && c.Request.URL != nil {
+		if checker, ok := pinnedProvider.(interface {
+			RouteDisablesPassThrough(map[string]bool, string, string) bool
+		}); ok && checker.RouteDisablesPassThrough(channelMeta.ChannelOtherSettings.PluginRoutes, common.NormalizeRelayPath(c.Request.URL.Path), info.OriginModelName) {
+			channelMeta.RouteDisablesPassThrough = true
+		}
+	}
+
 	if (channelType == constant.ChannelTypeAdvancedCustom || providerPlugin) &&
+		!channelMeta.RouteDisablesPassThrough &&
 		!channelMeta.ChannelSetting.PassThroughBodyEnabled &&
 		c.Request != nil && c.Request.URL != nil {
 		route, matched := channelMeta.ChannelOtherSettings.AdvancedCustom.MatchPathForModel(common.NormalizeRelayPath(c.Request.URL.Path), info.OriginModelName)
@@ -407,7 +421,7 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 		delete(info.ResponsesUsageInfo.BuiltInTools, info.requestInferredToolKey)
 	}
 	info.requestInferredToolKey = ""
-	if model_setting.GetGlobalSettings().PassThroughRequestEnabled || channelMeta.ChannelSetting.PassThroughBodyEnabled {
+	if info.UsePassThroughBody() {
 		info.ReasoningEffort = ""
 		info.ReasoningConversion = nil
 	} else {
@@ -434,7 +448,7 @@ func (info *RelayInfo) ToString() string {
 	fmt.Fprintf(b, "RelayMode: %d, ", info.RelayMode)
 	fmt.Fprintf(b, "IsStream: %t, ", info.IsStream)
 	fmt.Fprintf(b, "IsPlayground: %t, ", info.IsPlayground)
-	fmt.Fprintf(b, "RequestURLPath: %q, ", info.RequestURLPath)
+	fmt.Fprintf(b, "RequestURLPath: %q, ", SanitizeURLForLog(info.RequestURLPath))
 	fmt.Fprintf(b, "OriginModelName: %q, ", info.OriginModelName)
 	if info.BillingModelName != "" && info.BillingModelName != info.OriginModelName {
 		fmt.Fprintf(b, "BillingModelName: %q, ", info.BillingModelName)
@@ -713,7 +727,7 @@ func genBaseRelayInfo(c *gin.Context, request dto.Request) *RelayInfo {
 
 		isFirstResponse: true,
 		RelayMode:       relayconstant.Path2RelayMode(c.Request.URL.Path),
-		RequestURLPath:  c.Request.URL.String(),
+		RequestURLPath:  common.RequestRelativeURL(c.Request.URL),
 		RequestHeaders:  cloneRequestHeaders(c),
 		IsStream:        isStream,
 
@@ -735,8 +749,10 @@ func genBaseRelayInfo(c *gin.Context, request dto.Request) *RelayInfo {
 
 	if strings.HasPrefix(c.Request.URL.Path, "/pg") {
 		info.IsPlayground = true
-		info.RequestURLPath = strings.TrimPrefix(info.RequestURLPath, "/pg")
-		info.RequestURLPath = "/v1" + info.RequestURLPath
+		pgURL := *c.Request.URL
+		pgURL.Path = "/v1" + strings.TrimPrefix(c.Request.URL.Path, "/pg")
+		pgURL.RawPath = ""
+		info.RequestURLPath = common.RequestRelativeURL(&pgURL)
 	}
 
 	userSetting, ok := common.GetContextKeyType[dto.UserSetting](c, constant.ContextKeyUserSetting)
@@ -1035,6 +1051,37 @@ func (info *RelayInfo) IncrSendResponseCount() {
 	info.SendResponseCount++
 }
 
+// chatCacheCapabilities is scoped to Chat conversion. A custom base URL
+// must not turn on unrelated OpenRouter or native OpenAI extensions.
+func (info *RelayInfo) chatCacheCapabilities() (blockControl, longTTL bool) {
+	if info.ChannelType != constant.ChannelTypeOpenAI && info.ChannelType != constant.ChannelTypeAdvancedCustom {
+		return false, false
+	}
+	endpoint, err := url.Parse(info.ChannelBaseUrl)
+	if err != nil || endpoint.Hostname() == "" {
+		return false, false
+	}
+	host := strings.ToLower(endpoint.Hostname())
+	if host == "api.openai.com" {
+		return false, false
+	}
+	longTTL = host == "openrouter.ai"
+	if override := info.ChannelOtherSettings.ChatCacheControl; override != nil {
+		return *override, longTTL
+	}
+	if longTTL {
+		return true, true
+	}
+	switch host {
+	case "dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com", "dashscope-us.aliyuncs.com", "cn-hongkong.dashscope.aliyuncs.com":
+		return strings.HasPrefix(strings.ToLower(info.UpstreamModelName), "qwen"), false
+	}
+	// Claude bridges such as CLIProxyAPI are self-hosted. Only infer the
+	// legacy Chat extension for recognized Claude targets on custom OpenAI
+	// channels, never from the client's alias.
+	return info.ChannelType == constant.ChannelTypeOpenAI && kitreasoning.IsKnownClaudeModel(info.UpstreamModelName), false
+}
+
 // ConvOptions snapshots host settings for the converters. Rebuilt on each
 // call site's first use; cached so one relay session sees one snapshot.
 func (info *RelayInfo) ConvOptions() *convmeta.Options {
@@ -1071,6 +1118,9 @@ func (info *RelayInfo) ConvOptions() *convmeta.Options {
 	}
 	if info != nil {
 		if info.ChannelMeta != nil {
+			if !options.NativeOpenAI {
+				options.ChatCacheControl, options.ChatCacheTTL12h = info.chatCacheCapabilities()
+			}
 			options.Claude.ResponsesPromptCaching = channelType == constant.ChannelTypeAnthropic &&
 				strings.TrimRight(info.ChannelBaseUrl, "/") == constant.GetChannelBaseURL(constant.ChannelTypeAnthropic)
 			options.ToolLossPolicy = types.ConversionLossPolicy(info.ChannelOtherSettings.ToolLossPolicy)
@@ -1269,6 +1319,23 @@ func SetJSONMember(doc *ojson.Doc, parent, key string, value any) error {
 	return doc.Set(path, value)
 }
 
+// UsePassThroughBody reports whether the current attempt should forward the
+// raw client request body without protocol conversion. Converting provider
+// plugin routes disable pass-through so their converters always receive the
+// normalized protocol body.
+func (info *RelayInfo) UsePassThroughBody() bool {
+	if info == nil {
+		return model_setting.GetGlobalSettings().PassThroughRequestEnabled
+	}
+	if info.ChannelMeta != nil && info.RouteDisablesPassThrough {
+		return false
+	}
+	if model_setting.GetGlobalSettings().PassThroughRequestEnabled {
+		return true
+	}
+	return info.ChannelMeta != nil && info.ChannelSetting.PassThroughBodyEnabled
+}
+
 // RemoveDisabledFields 从请求 JSON 数据中移除渠道设置中禁用的字段
 // service_tier: 服务层级字段，可能导致额外计费（OpenAI、Claude、Responses API 支持）
 // inference_geo: Claude 数据驻留推理区域字段（仅 Claude 支持，默认过滤）
@@ -1277,7 +1344,20 @@ func SetJSONMember(doc *ojson.Doc, parent, key string, value any) error {
 // safety_identifier: 安全标识符，用于向 OpenAI 报告违规用户（仅 OpenAI 支持，涉及用户隐私）
 // stream_options.include_obfuscation: 响应流混淆控制字段（仅 OpenAI Responses API 支持）
 func RemoveDisabledFields(jsonData []byte, channelOtherSettings dto.ChannelOtherSettings, channelPassThroughEnabled bool) ([]byte, error) {
-	if model_setting.GetGlobalSettings().PassThroughRequestEnabled || channelPassThroughEnabled {
+	return removeDisabledFields(jsonData, channelOtherSettings, model_setting.GetGlobalSettings().PassThroughRequestEnabled || channelPassThroughEnabled)
+}
+
+// RemoveDisabledFieldsForAttempt removes disabled fields using the attempt's
+// effective pass-through policy.
+func RemoveDisabledFieldsForAttempt(jsonData []byte, info *RelayInfo) ([]byte, error) {
+	if info == nil {
+		return RemoveDisabledFields(jsonData, dto.ChannelOtherSettings{}, false)
+	}
+	return removeDisabledFields(jsonData, info.ChannelOtherSettings, info.UsePassThroughBody())
+}
+
+func removeDisabledFields(jsonData []byte, channelOtherSettings dto.ChannelOtherSettings, skipPassThrough bool) ([]byte, error) {
+	if skipPassThrough {
 		return jsonData, nil
 	}
 	if !hasRemovableDisabledField(jsonData, channelOtherSettings) {

@@ -96,4 +96,7 @@ const (
 	ContextKeyTokenAuditParams ContextKey = "token_audit_params"
 	// ContextKeyTokenAuditSucceeded 记录令牌操作是否成功，供请求结束时的审计兜底逻辑使用。
 	ContextKeyTokenAuditSucceeded ContextKey = "token_audit_succeeded"
+	// ContextKeyGeminiQueryKey records that TokenAuth extracted and stripped a
+	// non-empty ?key= query credential on a Gemini-compatible route.
+	ContextKeyGeminiQueryKey ContextKey = "gemini_query_key"
 )

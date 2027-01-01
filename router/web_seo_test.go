@@ -43,7 +43,7 @@ func TestHomepageSEOIsReadableWithoutJavaScript(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, response.Code)
 	assert.Equal(t, "index, follow", response.Header().Get("X-Robots-Tag"))
-	assert.Equal(t, "no-cache", response.Header().Get("Cache-Control"))
+	assert.Equal(t, "no-store", response.Header().Get("Cache-Control"))
 	body := response.Body.String()
 	assert.Contains(t, body, "<title>一梦五千年 - AI 公益站</title>")
 	assert.Contains(t, body, "<h1>一梦五千年<span>AI 公益站</span></h1>")
@@ -134,6 +134,7 @@ func TestNonHomepageDocumentsAreExcludedFromTheIndex(t *testing.T) {
 			engine.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
 			assert.Equal(t, http.StatusOK, response.Code)
 			assert.Equal(t, "noindex, follow", response.Header().Get("X-Robots-Tag"))
+			assert.Equal(t, "no-store", response.Header().Get("Cache-Control"))
 			assert.NotContains(t, response.Body.String(), "rel=\"canonical\"")
 			assert.NotContains(t, response.Body.String(), "application/ld+json")
 		})

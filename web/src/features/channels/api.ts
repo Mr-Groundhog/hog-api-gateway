@@ -135,6 +135,8 @@ export type TaskPluginOption = {
   balance?: boolean
   /** The client paths of the plugin's relay routes. */
   relayPaths?: string[] | null
+  /** Models bound to the image-generation task protocol. */
+  imageGenerationModels?: string[] | null
   /** The relay routes a channel of the plugin can switch on or off. */
   relayRoutes?: PluginRelayRoute[] | null
   /** A channel of the plugin can serve the Responses WebSocket. */
@@ -308,7 +310,11 @@ export async function batchUpdateChannelStatus(
 export async function deleteChannel(
   id: number
 ): Promise<{ success: boolean; message?: string }> {
-  const res = await api.delete(`/api/channel/${id}`, channelActionConfig())
+  const res = await api.post(
+    `/api/channel/${id}/actions/delete`,
+    undefined,
+    channelActionConfig()
+  )
   return res.data
 }
 
@@ -424,7 +430,11 @@ export async function deleteDisabledChannels(): Promise<{
   message?: string
   data?: number
 }> {
-  const res = await api.delete('/api/channel/disabled', channelActionConfig())
+  const res = await api.post(
+    '/api/channel/disabled/clear',
+    undefined,
+    channelActionConfig()
+  )
   return res.data
 }
 
@@ -757,9 +767,10 @@ export async function deleteOllamaModel(params: {
   channel_id: number
   model_name: string
 }): Promise<{ success: boolean; message?: string }> {
-  const res = await api.delete(
+  const res = await api.post(
     '/api/channel/ollama/delete',
-    channelActionConfig({ data: params })
+    params,
+    channelActionConfig()
   )
   return res.data
 }

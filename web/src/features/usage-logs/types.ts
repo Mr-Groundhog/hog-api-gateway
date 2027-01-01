@@ -208,6 +208,8 @@ export interface LogOtherData {
     use_channel?: number[]
     local_count_tokens?: boolean
     usage_billing_path?: UsageBillingPath | string
+    task_price_source?: 'plugin' | 'model' | 'per_call' | 'ratio'
+    task_price_model?: string
     channel_affinity?: ChannelAffinityInfo
     // Outbound route of the relay attempt: direct connection, fixed channel
     // proxy, or a random proxy pool entry.
@@ -357,6 +359,7 @@ export interface LogOtherData {
   fee_quota?: number
   // Task-related fields (for refund logs, type=6)
   is_task?: boolean
+  is_channel_test?: boolean
   // The submitting request returned the task result itself (an immediate
   // result, or an OpenAI Images request the gateway waited on).
   task_sync?: boolean

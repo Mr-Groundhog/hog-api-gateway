@@ -10,12 +10,14 @@ import (
 	"strings"
 
 	"github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/QuantumNous/new-api/relaykit/relayconvert/convmeta"
 	"github.com/QuantumNous/new-api/relaykit/relayconvert/internal/convdiag"
 	relaymedia "github.com/QuantumNous/new-api/relaykit/relayconvert/internal/media"
 	"github.com/QuantumNous/new-api/relaykit/relayconvert/internal/oaicache"
 	sharedopenai "github.com/QuantumNous/new-api/relaykit/relayconvert/internal/shared/openai"
 	kitutil "github.com/QuantumNous/new-api/relaykit/relayconvert/kitutil"
 	"github.com/QuantumNous/new-api/relaykit/relayconvert/reasoning"
+	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/samber/lo"
 )
 
@@ -69,7 +71,7 @@ func convertChatResponseFormatToResponsesText(reqFormat *dto.ResponseFormat) jso
 	return textRaw
 }
 
-func ChatCompletionsRequestToResponsesRequest(ctx context.Context, req *dto.GeneralOpenAIRequest) (*dto.OpenAIResponsesRequest, error) {
+func ChatCompletionsRequestToResponsesRequest(ctx context.Context, info convmeta.Meta, req *dto.GeneralOpenAIRequest) (*dto.OpenAIResponsesRequest, error) {
 	if req == nil {
 		return nil, errors.New("request is nil")
 	}
@@ -80,7 +82,7 @@ func ChatCompletionsRequestToResponsesRequest(ctx context.Context, req *dto.Gene
 		return nil, fmt.Errorf("n>1 is not supported in responses compatibility mode")
 	}
 
-	promptCacheOptions, err := oaicache.OptionsToResponses(req.PromptCacheOptions)
+	promptCacheOptions, err := oaicache.ConvertOptions(ctx, info, types.RelayFormatOpenAIResponses, req.PromptCacheOptions)
 	if err != nil {
 		return nil, err
 	}
@@ -100,15 +102,31 @@ func ChatCompletionsRequestToResponsesRequest(ctx context.Context, req *dto.Gene
 	inputItems := make([]map[string]any, 0, len(req.Messages))
 	customCallIDs := make(map[string]struct{})
 
-	// Lifting a later instruction ahead of any breakpoint changes the prefix.
-	keepInstructions := slices.ContainsFunc(req.Messages, func(msg dto.Message) bool {
-		return oaicache.BreakpointIndex(msg.Content) >= 0
-	})
+	// Markers constrain instruction order and whether content loss changes
+	// the prefix. A lost part is still a loss when no later marker exists.
+	var loss oaicache.Prefix
+	lastMarked := len(req.Messages) - 1
+	for lastMarked >= 0 && chatMessageBreakpoint(&req.Messages[lastMarked]) < 0 {
+		lastMarked--
+	}
 	for index, msg := range req.Messages {
 		role := strings.TrimSpace(msg.Role)
-		marked := oaicache.BreakpointIndex(msg.Content)
-		if marked >= 0 {
-			if err := validateChatBreakpoints(&msg, role, index); err != nil {
+		marked := chatMessageBreakpoint(&msg)
+		isTool := role == "tool" || role == "function"
+		hasRefusal := role == "assistant" && msg.Refusal != nil
+		// Unmarked tool output is serialized intact, including application JSON.
+		var parts []dto.MediaContent
+		if marked >= 0 || hasRefusal || (!isTool && msg.Content != nil && !msg.IsStringContent()) {
+			msg.Role = role
+			var omitted int
+			parts, omitted = chatContentParts(&msg)
+			if omitted >= 0 {
+				raw, _ := msg.Content.([]any)
+				if err := recordChatPartLoss(&loss, index, omitted, index < lastMarked || oaicache.BreakpointIndex(raw[omitted:]) >= 0); err != nil {
+					return nil, err
+				}
+			}
+			if err := validateChatBreakpoints(parts, role, index, &loss); err != nil {
 				return nil, err
 			}
 		}
@@ -116,7 +134,7 @@ func ChatCompletionsRequestToResponsesRequest(ctx context.Context, req *dto.Gene
 			continue
 		}
 
-		if role == "tool" || role == "function" {
+		if isTool {
 			callID := strings.TrimSpace(msg.ToolCallId)
 
 			var output any
@@ -125,23 +143,15 @@ func ChatCompletionsRequestToResponsesRequest(ctx context.Context, req *dto.Gene
 					return nil, fmt.Errorf("messages[%d] requires a tool_call_id for prompt_cache_breakpoint", index)
 				}
 				var content []map[string]any
-				for _, part := range msg.ParseContent() {
+				for _, part := range parts {
 					if part.Type != dto.ContentTypeText {
 						return nil, fmt.Errorf("messages[%d]: marked tool output must contain text only", index)
 					}
 					content = append(content, responsesTextPart(part, "input_text"))
 				}
 				output = content
-			} else if msg.Content == nil {
-				output = ""
-			} else if msg.IsStringContent() {
-				output = msg.StringContent()
 			} else {
-				if b, err := kitutil.Marshal(msg.Content); err == nil {
-					output = string(b)
-				} else {
-					output = fmt.Sprintf("%v", msg.Content)
-				}
+				output = sharedopenai.ToolOutputText(msg.Content)
 			}
 
 			if callID == "" {
@@ -165,7 +175,7 @@ func ChatCompletionsRequestToResponsesRequest(ctx context.Context, req *dto.Gene
 		}
 
 		// Prefer mapping system/developer messages into `instructions`.
-		if !keepInstructions && (role == "system" || role == "developer") {
+		if lastMarked < 0 && (role == "system" || role == "developer") {
 			if msg.Content == nil {
 				continue
 			}
@@ -175,15 +185,19 @@ func ChatCompletionsRequestToResponsesRequest(ctx context.Context, req *dto.Gene
 				}
 				continue
 			}
-			parts := msg.ParseContent()
 			var sb strings.Builder
-			for _, part := range parts {
-				if part.Type == dto.ContentTypeText && strings.TrimSpace(part.Text) != "" {
-					if sb.Len() > 0 {
-						sb.WriteString("\n")
-					}
-					sb.WriteString(part.Text)
+			for i, part := range parts {
+				if part.Type != dto.ContentTypeText {
+					loss.Lose("unsupported_content_part", fmt.Sprintf("messages[%d].content[%d]", index, i), "Responses instructions only carry text")
+					continue
 				}
+				if strings.TrimSpace(part.Text) == "" {
+					continue
+				}
+				if sb.Len() > 0 {
+					sb.WriteString("\n")
+				}
+				sb.WriteString(part.Text)
 			}
 			if s := strings.TrimSpace(sb.String()); s != "" {
 				instructionsParts = append(instructionsParts, s)
@@ -195,15 +209,19 @@ func ChatCompletionsRequestToResponsesRequest(ctx context.Context, req *dto.Gene
 			"role": role,
 		}
 
-		if msg.Content == nil {
+		if msg.Content == nil && !hasRefusal {
 			item["content"] = ""
-		} else if msg.IsStringContent() {
+		} else if msg.IsStringContent() && !hasRefusal {
 			item["content"] = msg.StringContent()
 		} else {
-			parts := msg.ParseContent()
 			contentParts := make([]map[string]any, 0, len(parts))
-			for _, part := range parts {
+			for i, part := range parts {
 				switch part.Type {
+				case dto.ContentTypeRefusal:
+					if role != "assistant" || part.Refusal == nil {
+						return nil, fmt.Errorf("messages[%d]: expected an assistant refusal with a string value", index)
+					}
+					contentParts = append(contentParts, map[string]any{"type": "refusal", "refusal": *part.Refusal})
 				case dto.ContentTypeText:
 					textType := "input_text"
 					if role == "assistant" {
@@ -246,9 +264,11 @@ func ChatCompletionsRequestToResponsesRequest(ctx context.Context, req *dto.Gene
 						"video_url": part.VideoUrl,
 					})
 				default:
-					contentParts = append(contentParts, map[string]any{
-						"type": part.Type,
-					})
+					// Typed MediaContent values bypass the raw JSON parser.
+					if err := recordChatPartLoss(&loss, index, i, index < lastMarked || oaicache.BreakpointIndex(parts[i:]) >= 0); err != nil {
+						return nil, err
+					}
+					continue
 				}
 				if part.Type != dto.ContentTypeText && len(part.PromptCacheBreakpoint) > 0 {
 					contentParts[len(contentParts)-1]["prompt_cache_breakpoint"] = part.PromptCacheBreakpoint
@@ -301,6 +321,9 @@ func ChatCompletionsRequestToResponsesRequest(ctx context.Context, req *dto.Gene
 		}
 	}
 
+	if err := loss.Check(ctx, info, types.RelayFormatOpenAI, types.RelayFormatOpenAIResponses); err != nil {
+		return nil, err
+	}
 	inputRaw, err := kitutil.Marshal(inputItems)
 	if err != nil {
 		return nil, err
@@ -504,15 +527,64 @@ func ChatCompletionsRequestToResponsesRequest(ctx context.Context, req *dto.Gene
 
 func responsesTextPart(part dto.MediaContent, kind string) map[string]any {
 	out := map[string]any{"type": kind, "text": part.Text}
-	if len(part.PromptCacheBreakpoint) > 0 {
+	if kind == "input_text" && len(part.PromptCacheBreakpoint) > 0 {
 		out["prompt_cache_breakpoint"] = part.PromptCacheBreakpoint
 	}
 	return out
 }
 
-// ParseContent skips unrecognized parts. Losing one before a marker would
-// silently move the requested boundary onto a different prefix.
-func validateChatBreakpoints(msg *dto.Message, role string, index int) error {
+// IsToolContent distinguishes protocol parts from application JSON. Treat an array containing
+// records as one opaque value, even when a record uses a cache field name.
+func IsToolContent(content any) bool {
+	switch parts := content.(type) {
+	case []dto.MediaContent:
+		return true
+	case []map[string]any:
+		for _, part := range parts {
+			if !isChatToolPart(part) {
+				return false
+			}
+		}
+	case []any:
+		for _, value := range parts {
+			if _, ok := value.(dto.MediaContent); ok {
+				continue
+			}
+			part, _ := value.(map[string]any)
+			if !isChatToolPart(part) {
+				return false
+			}
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+func isChatToolPart(part map[string]any) bool {
+	switch part["type"] {
+	case dto.ContentTypeText, dto.ContentTypeImageURL, dto.ContentTypeInputAudio, dto.ContentTypeFile, dto.ContentTypeVideoUrl,
+		"image", "document", "search_result", "tool_reference":
+		return true
+	}
+	return false
+}
+
+func chatMessageBreakpoint(msg *dto.Message) int {
+	index := oaicache.BreakpointIndex(msg.Content)
+	if index < 0 {
+		return -1
+	}
+	role := strings.TrimSpace(msg.Role)
+	if (role == "tool" || role == "function") && !IsToolContent(msg.Content) {
+		return -1
+	}
+	return index
+}
+
+// chatContentParts reports where the first input part disappeared. Only
+// recheck individual parts on the exceptional path where parsing lost one.
+func chatContentParts(msg *dto.Message) ([]dto.MediaContent, int) {
 	if blocks, ok := msg.Content.([]map[string]any); ok {
 		parts := make([]any, len(blocks))
 		for i := range blocks {
@@ -520,10 +592,28 @@ func validateChatBreakpoints(msg *dto.Message, role string, index int) error {
 		}
 		msg.Content = parts
 	}
-	parts := msg.ParseContent()
-	if raw, ok := msg.Content.([]any); ok && len(raw) != len(parts) {
-		return fmt.Errorf("cannot convert messages[%d].content with prompt_cache_breakpoint: unrecognized part", index)
+	parts := msg.ContentWithRefusal()
+	// A scalar refusal can replace the count of a skipped array element.
+	if raw, ok := msg.Content.([]any); ok && (len(raw) != len(parts) || msg.Refusal != nil) {
+		for i := range raw {
+			one := dto.Message{Role: msg.Role, Content: raw[i : i+1]}
+			if len(one.ContentWithRefusal()) == 0 {
+				return parts, i
+			}
+		}
 	}
+	return parts, -1
+}
+
+func recordChatPartLoss(loss *oaicache.Prefix, index, part int, affectsPrefix bool) error {
+	if affectsPrefix {
+		return oaicache.InvalidBreakpoint(fmt.Sprintf("messages[%d].content with prompt_cache_breakpoint", index), "unrecognized part in the cache prefix")
+	}
+	loss.Lose("unsupported_content_part", fmt.Sprintf("messages[%d].content[%d]", index, part), "An unrecognized Chat content part was omitted")
+	return nil
+}
+
+func validateChatBreakpoints(parts []dto.MediaContent, role string, index int, loss *oaicache.Prefix) error {
 	for i, part := range parts {
 		if len(part.PromptCacheBreakpoint) == 0 {
 			continue
@@ -532,10 +622,15 @@ func validateChatBreakpoints(msg *dto.Message, role string, index int) error {
 		if err := oaicache.ValidateBreakpoint(part.PromptCacheBreakpoint, path); err != nil {
 			return err
 		}
+		if role == "assistant" && part.Type == dto.ContentTypeText {
+			// Losing a marker leaves the text and every later prefix intact.
+			loss.Lose("cache_breakpoint_unrepresentable", path+".prompt_cache_breakpoint", "Responses output_text cannot carry a cache breakpoint")
+			continue
+		}
 		text := part.Type == dto.ContentTypeText && slices.Contains([]string{"system", "developer", "tool", "function", "user"}, role)
 		media := role == "user" && (part.Type == dto.ContentTypeImageURL || part.Type == dto.ContentTypeFile)
 		if !text && !media {
-			return fmt.Errorf("conversion to responses does not support %s.prompt_cache_breakpoint", path)
+			return oaicache.InvalidBreakpoint(path+".prompt_cache_breakpoint", "Responses cannot preserve a breakpoint on this part")
 		}
 	}
 	return nil

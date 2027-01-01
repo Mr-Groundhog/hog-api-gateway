@@ -114,6 +114,7 @@ func serveWebPage(indexPage []byte) gin.HandlerFunc {
 			c.Header("X-Robots-Tag", "noindex, follow")
 		}
 		page := bytes.Replace(indexPage, []byte("</head>"), []byte(head.String()+"</head>"), 1)
+		c.Header("Cache-Control", "no-store")
 		c.Data(http.StatusOK, "text/html; charset=utf-8", page)
 	}
 }

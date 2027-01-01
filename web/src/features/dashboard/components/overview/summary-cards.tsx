@@ -25,16 +25,28 @@ import { useTranslation } from 'react-i18next'
 import { StaggerContainer, StaggerItem } from '@/components/page-transition'
 import { Button } from '@/components/ui/button'
 import { getUserQuotaDates } from '@/features/dashboard/api'
-import { useSummaryCardsConfig } from '@/features/dashboard/hooks/use-dashboard-config'
+import {
+  useSummaryCardsConfig,
+  useUsageMetrics,
+} from '@/features/dashboard/hooks/use-dashboard-config'
 import type { QuotaDataItem } from '@/features/dashboard/types'
 import { useStatus } from '@/hooks/use-status'
+import { toIntlLocale } from '@/i18n/languages'
 import { getCurrencyLabel, isCurrencyDisplayEnabled } from '@/lib/currency'
 import { formatNumber, formatQuota } from '@/lib/format'
 import { requireServerSuccess } from '@/lib/server-error-message'
-import { computeTimeRange } from '@/lib/time'
 import { useAuthStore } from '@/stores/auth-store'
 
+import {
+  addUsage,
+  cacheRate,
+  dashboardTimeRange,
+  emptyUsage,
+  formatCacheRate,
+  usageValues,
+} from '../../lib/stats'
 import { StatCard } from '../ui/stat-card'
+import { UsageCount } from '../ui/usage-count'
 
 const SUMMARY_SPARKLINE_BUCKETS = 12
 
@@ -131,11 +143,13 @@ const HEALTH_CONFIG: Record<HealthLevel, { labelKey: string }> = {
 }
 
 export function SummaryCards() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  const metrics = useUsageMetrics()
   const user = useAuthStore((state) => state.auth.user)
   const { status, loading } = useStatus()
 
-  const summaryTimeRange = useMemo(() => computeTimeRange(1), [])
+  const summaryTimeRange = useMemo(() => dashboardTimeRange(1), [])
   const remainQuota = Number(user?.quota ?? 0)
   const usedQuota = Number(user?.used_quota ?? 0)
   const requestCount = Number(user?.request_count ?? 0)
@@ -157,7 +171,9 @@ export function SummaryCards() {
         })
       ),
     staleTime: 60 * 1000,
+    retry: false,
   })
+  const unavailable = !usageTrendQuery.isSuccess
 
   const summaryValues = useMemo(() => {
     return {
@@ -193,28 +209,30 @@ export function SummaryCards() {
     ]
   )
 
-  const recentUsage = useMemo(
-    () =>
-      (usageTrendQuery.data?.data ?? []).reduce(
-        (total, item) => total + (Number(item.quota) || 0),
-        0
-      ),
-    [usageTrendQuery.data?.data]
-  )
+  const recentTotals = useMemo(() => {
+    const totals = emptyUsage()
+    for (const row of usageTrendQuery.data?.data ?? []) {
+      addUsage(totals, usageValues(row))
+    }
+    return totals
+  }, [usageTrendQuery.data?.data])
+  const recentUsage = recentTotals.quota
 
   const healthLevel = getHealthLevel(remainQuota, recentUsage)
   const healthCfg = HEALTH_CONFIG[healthLevel]
   const runwayDays = getRunwayDays(remainQuota, recentUsage)
 
-  const todayUsageDisplay = formatQuota(recentUsage)
+  const todayUsageDisplay = unavailable ? '—' : formatQuota(recentUsage)
   let runwayDisplay: string
-  if (runwayDays !== null) {
+  if (unavailable) {
+    runwayDisplay = '—'
+  } else if (runwayDays !== null) {
     if (runwayDays < 1) {
       runwayDisplay = t('Less than 1 day left')
     } else if (runwayDays > 999) {
       runwayDisplay = `999+ ${t('days')}`
     } else {
-      runwayDisplay = `~${formatNumber(Math.floor(runwayDays))} ${t('days')}`
+      runwayDisplay = `~${formatNumber(Math.floor(runwayDays), locale)} ${t('days')}`
     }
   } else if (remainQuota <= 0) {
     runwayDisplay = t('Balance depleted')
@@ -246,62 +264,102 @@ export function SummaryCards() {
     }
   })
 
-  const runwayTone =
-    healthLevel === 'critical'
-      ? 'destructive'
-      : healthLevel === 'caution'
-        ? 'warning'
-        : 'success'
+  let runwayTone: 'destructive' | 'warning' | 'success' = 'success'
+  if (healthLevel === 'critical') runwayTone = 'destructive'
+  else if (healthLevel === 'caution') runwayTone = 'warning'
 
   return (
-    <StaggerContainer className='grid grid-cols-2 gap-1.5 sm:gap-3 xl:grid-cols-4'>
-      {items.map((it) => (
-        <StaggerItem
-          key={it.key}
-          className='bg-background/60 rounded-lg border px-2 py-1.5 sm:rounded-xl sm:p-3'
-        >
+    <div className='space-y-3'>
+      <StaggerContainer className='grid grid-cols-2 gap-1.5 sm:gap-3 xl:grid-cols-4'>
+        {items.map((it) => (
+          <StaggerItem
+            key={it.key}
+            className='bg-background/60 rounded-lg border px-2 py-1.5 sm:rounded-xl sm:p-3'
+          >
+            <StatCard
+              title={it.title}
+              value={it.value}
+              description={it.desc}
+              icon={it.icon}
+              tone={it.tone}
+              sparkline={it.sparkline}
+              sparklineVariant={it.sparklineVariant}
+              loading={
+                loading ||
+                (it.key === 'todayUsage' && usageTrendQuery.isLoading)
+              }
+              error={it.key === 'todayUsage' && usageTrendQuery.isError}
+              compactMobile
+            />
+          </StaggerItem>
+        ))}
+        <StaggerItem className='bg-background/60 rounded-lg border px-2 py-1.5 sm:rounded-xl sm:p-3'>
           <StatCard
-            title={it.title}
-            value={it.value}
-            description={it.desc}
-            icon={it.icon}
-            tone={it.tone}
-            sparkline={it.sparkline}
-            sparklineVariant={it.sparklineVariant}
+            title={t('Credit remaining')}
+            value={formatQuota(remainQuota)}
+            description={unavailable ? undefined : t(healthCfg.labelKey)}
+            icon={Wallet}
+            tone='accent-1'
+            details={[
+              { label: t('Runway'), value: runwayDisplay, tone: runwayTone },
+              {
+                label: t('Last 24h usage'),
+                value: todayUsageDisplay,
+                tone: 'muted',
+              },
+            ]}
             loading={loading}
             compactMobile
+            action={
+              <Button
+                variant='ghost'
+                size='icon-sm'
+                aria-label={t('Wallet')}
+                render={<Link to='/wallet' />}
+              >
+                <ArrowRight className='size-4' />
+              </Button>
+            }
           />
         </StaggerItem>
-      ))}
-      <StaggerItem className='bg-background/60 rounded-lg border px-2 py-1.5 sm:rounded-xl sm:p-3'>
-        <StatCard
-          title={t('Credit remaining')}
-          value={formatQuota(remainQuota)}
-          description={t(healthCfg.labelKey)}
-          icon={Wallet}
-          tone='accent-1'
-          details={[
-            { label: t('Runway'), value: runwayDisplay, tone: runwayTone },
-            {
-              label: t('Last 24h usage'),
-              value: formatQuota(recentUsage),
-              tone: 'muted',
-            },
-          ]}
-          loading={loading}
-          compactMobile
-          action={
-            <Button
-              variant='ghost'
-              size='icon-sm'
-              aria-label={t('Wallet')}
-              render={<Link to='/wallet' />}
-            >
-              <ArrowRight className='size-4' />
-            </Button>
-          }
-        />
-      </StaggerItem>
-    </StaggerContainer>
+      </StaggerContainer>
+      <div className='bg-background/60 rounded-lg border p-3'>
+        <p className='mb-2 text-sm font-medium'>{t('Last 24h usage')}</p>
+        {usageTrendQuery.isError ? (
+          <Button
+            size='sm'
+            variant='outline'
+            onClick={() => void usageTrendQuery.refetch()}
+          >
+            {t('Retry')}
+          </Button>
+        ) : (
+          <dl className='text-muted-foreground flex flex-wrap gap-x-5 gap-y-2 text-xs'>
+            {(['requests', 'tokens', 'cacheRead', 'cacheWrite'] as const).map(
+              (key) => (
+                <div key={key} className='flex items-center gap-1.5'>
+                  <dt>{metrics[key].title}</dt>
+                  <dd className='text-foreground font-medium tabular-nums'>
+                    {unavailable ? (
+                      '—'
+                    ) : (
+                      <UsageCount value={recentTotals[key]} />
+                    )}
+                  </dd>
+                </div>
+              )
+            )}
+            <div className='flex items-center gap-1.5'>
+              <dt>{metrics.cacheRate.title}</dt>
+              <dd className='text-foreground font-medium tabular-nums'>
+                {unavailable
+                  ? '—'
+                  : formatCacheRate(cacheRate(recentTotals), locale)}
+              </dd>
+            </div>
+          </dl>
+        )}
+      </div>
+    </div>
   )
 }

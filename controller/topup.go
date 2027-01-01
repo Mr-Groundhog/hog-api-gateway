@@ -1,12 +1,15 @@
 package controller
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"math"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +22,7 @@ import (
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/system_setting"
 
 	"github.com/Calcium-Ion/go-epay/epay"
 	"github.com/gin-gonic/gin"
@@ -165,11 +169,26 @@ func GetEpayClient() *epay.Client {
 	return withUrl
 }
 
+const (
+	epayRSACreatePath       = "/api/pay/create"
+	epayRSARequestTimeout   = 30 * time.Second
+	epayRSAMaxResponseBytes = 1 << 20 // 1 MiB
+)
+
+var (
+	errEpayCreateOutcomeUncertain   = errors.New("epay create order outcome uncertain")
+	errEpayResponseMissingSignature = errors.New("epay: response missing signature")
+)
+
+func isEpayRSAClient(client *epay.Client) bool {
+	return client != nil && client.Config != nil && strings.EqualFold(client.Config.SignType, epay.SignTypeRSA)
+}
+
 func epayCallbackPartnerMatches(client *epay.Client, params map[string]string) bool {
 	if client == nil || client.Config == nil {
 		return false
 	}
-	if !strings.EqualFold(client.Config.SignType, epay.SignTypeRSA) {
+	if !isEpayRSAClient(client) {
 		return true
 	}
 	expectedPID := client.Config.PartnerID
@@ -177,6 +196,228 @@ func epayCallbackPartnerMatches(client *epay.Client, params map[string]string) b
 		return false
 	}
 	return params["pid"] == expectedPID
+}
+
+// startEpayPurchase initiates an Epay checkout.
+// In MD5 mode it returns the gateway submit URL and signed form parameters for browser POST.
+// In RSA mode it posts the merchant-signed request directly from the server to /api/pay/create,
+// verifies the platform RSA signature unless skipCreateResponseVerify is enabled, and returns only
+// the jump URL with an empty parameter map so the merchant RSA signature never leaves the backend.
+func startEpayPurchase(ctx context.Context, client *epay.Client, args *epay.PurchaseArgs, clientIP string, skipCreateResponseVerify bool) (string, map[string]string, error) {
+	if !isEpayRSAClient(client) {
+		return client.Purchase(args)
+	}
+	if args == nil || args.NotifyUrl == nil || args.ReturnUrl == nil || client.BaseUrl == nil {
+		return "", nil, errors.New("epay create order missing required arguments")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	clientIP = strings.TrimSpace(clientIP)
+	if clientIP == "" {
+		clientIP = "127.0.0.1"
+	}
+	signedParams, err := client.SignParams(map[string]string{
+		"type":         args.Type,
+		"out_trade_no": args.ServiceTradeNo,
+		"notify_url":   args.NotifyUrl.String(),
+		"return_url":   args.ReturnUrl.String(),
+		"name":         args.Name,
+		"money":        args.Money,
+		"device":       string(args.Device),
+		"method":       "jump",
+		"clientip":     clientIP,
+	})
+	if err != nil {
+		return "", nil, err
+	}
+
+	createURL := *client.BaseUrl
+	createURL.Path = path.Join(createURL.Path, epayRSACreatePath)
+	createURL.RawPath = ""
+	createURL.RawQuery = ""
+	createURL.Fragment = ""
+
+	form := url.Values{}
+	for key, value := range signedParams {
+		form.Set(key, value)
+	}
+
+	reqCtx, cancel := context.WithTimeout(ctx, epayRSARequestTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, createURL.String(), strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+
+	httpClient := &http.Client{
+		Timeout: epayRSARequestTimeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return "", nil, fmt.Errorf("%w: %w", errEpayCreateOutcomeUncertain, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", nil, fmt.Errorf("epay create order returned HTTP %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, epayRSAMaxResponseBytes+1))
+	if err != nil {
+		return "", nil, fmt.Errorf("%w: %w", errEpayCreateOutcomeUncertain, err)
+	}
+	if len(body) > epayRSAMaxResponseBytes {
+		return "", nil, errors.New("epay create order response exceeds maximum size")
+	}
+
+	var fields map[string]string
+	if skipCreateResponseVerify {
+		var raw map[string]common.RawMessage
+		if err := common.Unmarshal(body, &raw); err != nil {
+			return "", nil, fmt.Errorf("epay: decode response: %w", err)
+		}
+		fields = make(map[string]string, len(raw))
+		for key, value := range raw {
+			fields[key] = common.JsonRawMessageToString(value)
+		}
+		if fields["code"] != "0" {
+			return "", nil, fmt.Errorf("epay: request failed with code %s: %s", fields["code"], fields["msg"])
+		}
+	} else {
+		fields, err = client.VerifyResponse(body)
+		if err != nil {
+			if errors.Is(err, epay.ErrInvalidSignature) {
+				var raw map[string]common.RawMessage
+				if common.Unmarshal(body, &raw) == nil && strings.TrimSpace(common.JsonRawMessageToString(raw["sign"])) == "" {
+					return "", nil, fmt.Errorf("%w: %w", errEpayResponseMissingSignature, err)
+				}
+			}
+			return "", nil, err
+		}
+	}
+	if pid := strings.TrimSpace(fields["pid"]); pid != "" && pid != client.Config.PartnerID {
+		return "", nil, errors.New("epay create order partner id mismatch")
+	}
+	payType := strings.TrimSpace(fields["pay_type"])
+	if !strings.EqualFold(payType, "jump") {
+		return "", nil, fmt.Errorf("epay create order returned unsupported pay_type %q", payType)
+	}
+	payInfo := strings.TrimSpace(fields["pay_info"])
+	parsedPayURL, err := url.Parse(payInfo)
+	if err != nil || (!strings.EqualFold(parsedPayURL.Scheme, "http") && !strings.EqualFold(parsedPayURL.Scheme, "https")) || parsedPayURL.Host == "" {
+		return "", nil, errors.New("epay create order returned invalid payment URL")
+	}
+	return payInfo, map[string]string{}, nil
+}
+
+// ProbeEpaySettings verifies that an Epay RSA configuration can create a valid
+// payment jump URL before saving settings. No local order is persisted.
+func ProbeEpaySettings(c *gin.Context) {
+	var req struct {
+		PayAddress                   string  `json:"pay_address"`
+		EpayId                       string  `json:"epay_id"`
+		EpaySignType                 string  `json:"epay_sign_type"`
+		EpayMerchantPrivateKey       string  `json:"epay_merchant_private_key"`
+		EpayPlatformPublicKey        string  `json:"epay_platform_public_key"`
+		EpaySkipCreateResponseVerify bool    `json:"epay_skip_create_response_verify"`
+		CustomCallbackAddress        string  `json:"custom_callback_address"`
+		PaymentMethod                string  `json:"payment_method"`
+		MinTopUp                     float64 `json:"min_topup"`
+		Price                        float64 `json:"price"`
+	}
+	if err := common.DecodeJson(c.Request.Body, &req); err != nil {
+		common.ApiErrorT(c, "Invalid parameters")
+		return
+	}
+	if !strings.EqualFold(strings.TrimSpace(req.EpaySignType), operation_setting.EpaySignTypeRSA) {
+		common.ApiSuccess(c, nil)
+		return
+	}
+	payAddress := strings.TrimRight(strings.TrimSpace(req.PayAddress), "/")
+	epayId := strings.TrimSpace(req.EpayId)
+	paymentMethod := strings.TrimSpace(req.PaymentMethod)
+	if payAddress == "" || epayId == "" || paymentMethod == "" {
+		common.ApiErrorT(c, "Invalid parameters")
+		return
+	}
+
+	privateKey := strings.TrimSpace(req.EpayMerchantPrivateKey)
+	if privateKey == "" {
+		common.OptionMapRWMutex.RLock()
+		privateKey = operation_setting.GetPaymentSetting().EpayMerchantPrivateKey
+		common.OptionMapRWMutex.RUnlock()
+	}
+	publicKey := strings.TrimSpace(req.EpayPlatformPublicKey)
+
+	client, err := epay.NewClient(&epay.Config{
+		PartnerID:          epayId,
+		SignType:           epay.SignTypeRSA,
+		MerchantPrivateKey: privateKey,
+		PlatformPublicKey:  publicKey,
+	}, payAddress)
+	if err != nil || client.BaseUrl == nil || client.BaseUrl.Host == "" ||
+		(!strings.EqualFold(client.BaseUrl.Scheme, "http") && !strings.EqualFold(client.BaseUrl.Scheme, "https")) {
+		if err == nil {
+			err = errors.New("invalid gateway URL")
+		}
+		common.ApiErrorT(c, "Epay payment link probe failed: {{error}}", map[string]any{"error": err.Error()})
+		return
+	}
+
+	callbackBase := strings.TrimRight(strings.TrimSpace(req.CustomCallbackAddress), "/")
+	if callbackBase == "" {
+		callbackBase = strings.TrimRight(strings.TrimSpace(system_setting.ServerAddress), "/")
+	}
+	if callbackBase == "" {
+		callbackBase = "https://example.com"
+	}
+	notifyUrl, err := url.Parse(common.JoinBaseURLAndRequestPath(callbackBase, "/api/user/epay/notify"))
+	if err != nil || notifyUrl.Host == "" {
+		common.ApiErrorT(c, "Invalid parameters")
+		return
+	}
+	returnUrl, _ := url.Parse(common.JoinBaseURLAndRequestPath(callbackBase, "/usage-logs"))
+
+	probeMoney := 1.0
+	if req.MinTopUp > 0 && req.Price > 0 && !math.IsNaN(req.Price) && !math.IsInf(req.Price, 0) {
+		units := req.MinTopUp
+		if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens && common.QuotaPerUnit > 0 {
+			units /= common.QuotaPerUnit
+		}
+		if v := units * req.Price; v >= 0.01 && !math.IsNaN(v) && !math.IsInf(v, 0) {
+			probeMoney = v
+		}
+	}
+
+	_, _, err = startEpayPurchase(c.Request.Context(), client, &epay.PurchaseArgs{
+		Type:           paymentMethod,
+		ServiceTradeNo: fmt.Sprintf("PROBE%s%d", common.GetRandomString(6), time.Now().Unix()),
+		Name:           "EpayProbe",
+		Money:          strconv.FormatFloat(probeMoney, 'f', 2, 64),
+		Device:         epay.PC,
+		NotifyUrl:      notifyUrl,
+		ReturnUrl:      returnUrl,
+	}, c.ClientIP(), req.EpaySkipCreateResponseVerify)
+	if err != nil {
+		if !req.EpaySkipCreateResponseVerify {
+			if errors.Is(err, errEpayResponseMissingSignature) {
+				common.ApiErrorT(c, "Epay payment link probe failed: gateway response did not include a signature. Enable skipping create response signature verification and try again.")
+				return
+			}
+			if errors.Is(err, epay.ErrInvalidSignature) {
+				common.ApiErrorT(c, "Epay payment link probe failed: gateway response signature verification failed. Check the platform public key or enable skipping create response signature verification.")
+				return
+			}
+		}
+		common.ApiErrorT(c, "Epay payment link probe failed: {{error}}", map[string]any{"error": err.Error()})
+		return
+	}
+	common.ApiSuccess(c, nil)
 }
 
 // Keep the original selection for preset discounts, its value in price
@@ -352,10 +593,18 @@ func checkedTopUpQuantity(c *gin.Context, userID int, amount, minimum int64) (to
 }
 
 func RequestEpay(c *gin.Context) {
+	if !isPaymentComplianceConfirmed() {
+		paymentError(c, common.NewMessage("Payment, redemption, subscription, and invitation reward features are disabled. The administrator must confirm compliance terms before enabling them."))
+		return
+	}
 	var req EpayRequest
 	err := c.ShouldBindJSON(&req)
 	if err != nil {
 		paymentError(c, common.NewMessage("Invalid parameters"))
+		return
+	}
+	if !isEpayTopUpEnabled() {
+		paymentError(c, common.NewMessage("Payment information has not been configured by administrator"))
 		return
 	}
 	id := c.GetInt("id")
@@ -390,7 +639,14 @@ func RequestEpay(c *gin.Context) {
 		paymentError(c, common.NewMessage("Payment information has not been configured by administrator"))
 		return
 	}
-	uri, params, err := client.Purchase(&epay.PurchaseArgs{
+	topUp := quantity.pendingOrder(id, tradeNo, model.PaymentProviderEpay, req.PaymentMethod, payMoney)
+	err = topUp.Insert()
+	if err != nil {
+		logger.LogError(c.Request.Context(), common.LogText("Epay failed to create top-up order user_id=%d trade_no=%s payment_method=%s amount=%d error=%q", id, tradeNo, req.PaymentMethod, req.Amount, err.Error()))
+		paymentError(c, common.NewMessage("Failed to create order"))
+		return
+	}
+	uri, params, err := startEpayPurchase(c.Request.Context(), client, &epay.PurchaseArgs{
 		Type:           req.PaymentMethod,
 		ServiceTradeNo: tradeNo,
 		Name:           fmt.Sprintf("TUC%d", req.Amount),
@@ -398,17 +654,14 @@ func RequestEpay(c *gin.Context) {
 		Device:         epay.PC,
 		NotifyUrl:      notifyUrl,
 		ReturnUrl:      returnUrl,
-	})
+	}, c.ClientIP(), operation_setting.GetPaymentSetting().EpaySkipCreateResponseVerify)
 	if err != nil {
+		if !errors.Is(err, errEpayCreateOutcomeUncertain) {
+			topUp.Status = common.TopUpStatusFailed
+			_ = topUp.Update()
+		}
 		logger.LogError(c.Request.Context(), common.LogText("Epay failed to start payment user_id=%d trade_no=%s payment_method=%s amount=%d error=%q", id, tradeNo, req.PaymentMethod, req.Amount, err.Error()))
 		paymentError(c, common.NewMessage("Failed to start payment"))
-		return
-	}
-	topUp := quantity.pendingOrder(id, tradeNo, model.PaymentProviderEpay, req.PaymentMethod, payMoney)
-	err = topUp.Insert()
-	if err != nil {
-		logger.LogError(c.Request.Context(), common.LogText("Epay failed to create top-up order user_id=%d trade_no=%s payment_method=%s amount=%d error=%q", id, tradeNo, req.PaymentMethod, req.Amount, err.Error()))
-		paymentError(c, common.NewMessage("Failed to create order"))
 		return
 	}
 	logger.LogInfo(c.Request.Context(), common.LogText("Epay top-up order created user_id=%d trade_no=%s payment_method=%s amount=%d money=%.2f uri=%q params=%q", id, tradeNo, req.PaymentMethod, req.Amount, payMoney, uri, common.GetJsonString(params)))

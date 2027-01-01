@@ -85,6 +85,30 @@ function OpenDialog(props: { channel: Channel }) {
   return <MultiKeyManageDialog open onOpenChange={() => {}} />
 }
 
+test('shows the empty key list only after the pending request completes', async () => {
+  let finish!: () => void
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  vi.spyOn(api, 'post').mockImplementation(async () => {
+    await pending
+    return keyStatusResponse([])
+  })
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ChannelsProvider>
+        <OpenDialog channel={channelSchema.parse(multiKeyChannel)} />
+      </ChannelsProvider>
+    </QueryClientProvider>
+  )
+
+  expect(await screen.findByText('Loading...')).toBeVisible()
+  expect(screen.queryByText('No keys found')).not.toBeInTheDocument()
+  finish()
+  expect(await screen.findByText('No keys found')).toBeVisible()
+  expect(screen.queryByText('Loading...')).not.toBeInTheDocument()
+})
+
 test('translates the disabled reasons the server writes and shows upstream text as written', async () => {
   i18next.addResourceBundle('zhCN', 'translation', {
     'Plugin credential needs a new login': '插件凭证需要重新登录',
@@ -125,7 +149,9 @@ test('translates the disabled reasons the server writes and shows upstream text 
   )
 
   expect(await screen.findByText('插件凭证需要重新登录')).toBeInTheDocument()
-  expect(screen.getByText(upstream)).toBeInTheDocument()
+  for (const message of screen.getAllByText(upstream)) {
+    expect(message).toBeVisible()
+  }
 })
 
 /** Opens Manage Keys from inside another dialog, as the channel drawer does. */
